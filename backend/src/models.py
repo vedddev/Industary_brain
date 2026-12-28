@@ -11,6 +11,11 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _utc(moment: datetime) -> datetime:
+    """SQLite drops the time zone, and a browser would then read the time as local."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -89,6 +94,7 @@ class Document(Base):
     file_type: Mapped[str] = mapped_column(String(10), nullable=False)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL for formats without pages
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     def public_dict(self) -> dict:
@@ -99,5 +105,6 @@ class Document(Base):
             "file_type": self.file_type,
             "size": self.size_bytes,
             "chunks": self.chunk_count,
-            "created_at": self.created_at.isoformat(),
+            "pages": self.page_count,
+            "created_at": _utc(self.created_at).isoformat(),
         }

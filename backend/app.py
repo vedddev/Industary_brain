@@ -7,19 +7,19 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.auth import auth_router, register_auth_error_handlers, require_auth, require_csrf, trusted_origin
 from src.documents import find_document, list_documents, record_uploads, remove_document
 from src.database import check_database, configure_database, dispose_database, purge_expired_sessions
-from src.ingest import IngestError, fingerprint, load_and_split, max_files, max_upload_bytes, save_upload
+from src.ingest import IngestError, fingerprint, load_and_split, max_files, max_upload_bytes, preview_text, save_upload
 from src.retriever import KnowledgeBaseEmptyError, create_vectorstore, delete_document_vectors, get_retriever
-from src.rag_chain import LLMError, answer_question, describe_sources, search_query, supported_providers
+from src.rag_chain import LLMError, answer_question, check_key, describe_sources, search_query, supported_providers
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -32,6 +32,21 @@ def _origins(value: str | None) -> list[str]:
 
 def _error(message: str, status: int = 400, headers: dict | None = None) -> JSONResponse:
     return JSONResponse({"error": message}, status_code=status, headers=headers)
+
+
+def _credentials_problem(provider, api_key) -> JSONResponse | None:
+    """The error to return for an unusable provider or key, or None if both look fine."""
+    if not provider:
+        return _error("AI provider is required.")
+    if not api_key:
+        return _error("API key is required.")
+    if not isinstance(provider, str) or not isinstance(api_key, str):
+        return _error("Invalid request.")
+    if provider.strip().lower() not in supported_providers():
+        return _error(f"Unsupported AI provider. Choose one of: {', '.join(supported_providers())}.")
+    if not api_key.strip() or len(api_key) > 512:
+        return _error("The API key looks invalid.")
+    return None
 
 
 def create_app(test_config: dict | None = None) -> FastAPI:
@@ -180,6 +195,7 @@ def create_app(test_config: dict | None = None) -> FastAPI:
                 accepted.append({
                     "file": name, "chunks": len(chunks), "doc_id": chunks[0].metadata["doc_id"],
                     "file_type": chunks[0].metadata["file_type"], "size_bytes": saved.stat().st_size,
+                    "pages": chunks[0].metadata.get("page_count"),
                 })
                 continue
             if saved is not None:  # do not keep files that failed to ingest
@@ -206,6 +222,33 @@ def create_app(test_config: dict | None = None) -> FastAPI:
         _, user = auth
         return {"documents": list_documents(user.id)}
 
+    def stored_file(user, document) -> Path | None:
+        folder = app.state.upload_dir / str(user.id)
+        current = folder / f"{document.doc_id}.{document.file_type}"
+        if current.is_file():
+            return current
+        older = folder / document.filename  # uploads used to be stored under their original name
+        return older if older.is_file() and fingerprint(older) == document.doc_id else None
+
+    @app.get("/documents/{document_id}/preview")
+    def preview_document(document_id: uuid.UUID, auth=Depends(require_auth)):
+        """PDFs come back as they are; other formats as {"text", "truncated"}, never as something a browser would run."""
+        _, user = auth
+        document = find_document(user.id, document_id)
+        if document is None:
+            return _error("Document not found.", 404)
+        path = stored_file(user, document)
+        if path is None:
+            return _error("The original file is no longer on the server. Upload it again to preview it.", 404)
+        headers = {"Cache-Control": "private, no-store"}
+        if document.file_type == "pdf":
+            return FileResponse(path, media_type="application/pdf", headers=headers)
+        try:
+            text, truncated = preview_text(path)
+        except IngestError as problem:
+            return _error(str(problem), 422)
+        return JSONResponse({"text": text, "truncated": truncated}, headers=headers)
+
     @app.delete("/documents/{document_id}", dependencies=[Depends(trusted_origin)])
     def delete_document(document_id: uuid.UUID, auth=Depends(require_csrf)):
         _, user = auth
@@ -219,11 +262,8 @@ def create_app(test_config: dict | None = None) -> FastAPI:
             logging.getLogger("app").exception("Could not delete document vectors")
             return _error("The document could not be deleted. Please try again.", 503)
         remove_document(user.id, document_id)
-        folder = app.state.upload_dir / str(user.id)
-        (folder / f"{document.doc_id}.{document.file_type}").unlink(missing_ok=True)
-        older = folder / document.filename  # uploads used to be stored under their original name
-        if older.is_file() and fingerprint(older) == document.doc_id:
-            older.unlink()
+        while path := stored_file(user, document):  # both the current and the older location
+            path.unlink()
         return {"status": "deleted"}
 
     @app.post("/chat", dependencies=[Depends(trusted_origin)])
@@ -238,21 +278,15 @@ def create_app(test_config: dict | None = None) -> FastAPI:
         question, provider, api_key = data.get("question"), data.get("provider"), data.get("api_key")
         if not question:
             return _error("Question is required.", 400)
-        if not provider:
-            return _error("AI provider is required.", 400)
-        if not api_key:
-            return _error("API key is required.", 400)
-        if not all(isinstance(value, str) for value in (question, provider, api_key)):
+        if problem := _credentials_problem(provider, api_key):
+            return problem
+        if not isinstance(question, str):
             return _error("Invalid request.", 400)
         question = question.strip()
         if not question:
             return _error("Question is required.", 400)
         if len(question) > MAX_QUESTION_CHARS:
             return _error(f"Question is too long. Keep it under {MAX_QUESTION_CHARS} characters.", 400)
-        if provider.strip().lower() not in supported_providers():
-            return _error(f"Unsupported AI provider. Choose one of: {', '.join(supported_providers())}.", 400)
-        if len(api_key) > 512:
-            return _error("The API key looks invalid.", 400)
         history = data.get("history")  # optional: [{"role": "user"|"assistant", "content": "..."}] for follow-up questions
 
         def work():
@@ -271,6 +305,17 @@ def create_app(test_config: dict | None = None) -> FastAPI:
             return {"question": question, "answer": result.answer, "grounded": result.grounded, "sources": describe_sources(result)}
 
         return await run_in_threadpool(work)
+
+    @app.post("/provider/test", dependencies=[Depends(trusted_origin), Depends(require_csrf)])
+    def test_provider_key(data: dict = Body(default={})):
+        provider, api_key = data.get("provider"), data.get("api_key")
+        if problem := _credentials_problem(provider, api_key):
+            return problem
+        try:
+            check_key(provider, api_key.strip())
+        except LLMError as problem:  # safe, user-facing text; never contains the key
+            return _error(problem.message, problem.status)
+        return {"status": "ok"}
 
     @app.get("/health")
     def health():

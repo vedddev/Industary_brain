@@ -66,3 +66,20 @@ test("regenerating replaces the last answer", async () => {
   expect(messages(hook).map((m) => m.content)).toEqual(["Question", "Better answer"]);
   expect(sendChatMessage.mock.calls[1][1].history).toEqual([]);
 });
+
+test("a question asked outside a conversation starts a new one", async () => {
+  const hook = mount();
+  await act(() => hook.result.current.sendMessage("First"));
+  await act(() => hook.result.current.sendMessage("Second", { fresh: true }));
+  expect(hook.result.current.chats.map((chat) => chat.title)).toEqual(["Second", "First"]);
+  expect(sendChatMessage.mock.calls[1][1].history).toEqual([]);
+});
+
+test("new conversations do not pile up, and clearing also resets the title", async () => {
+  const hook = mount();
+  await act(() => hook.result.current.sendMessage("First"));
+  act(() => hook.result.current.clearActiveChat());
+  expect(hook.result.current.activeChat.title).toBe("New Chat");
+  act(() => { hook.result.current.startNewChat(); });
+  expect(hook.result.current.chats).toHaveLength(1);
+});

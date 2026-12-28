@@ -33,11 +33,12 @@ def record_uploads(items: Iterable[dict], user_id: uuid.UUID | None = None) -> N
                 row.file_type = item["file_type"][:10]
                 row.size_bytes = int(item.get("size_bytes", 0))
                 row.chunk_count = int(item["chunks"])
+                row.page_count = item.get("pages")
     except (DatabaseUnavailable, SQLAlchemyError):
         log.warning("Could not record uploaded documents (database unavailable); upload itself succeeded")
 
 
-def list_documents(user_id: uuid.UUID, limit: int = 100) -> list[dict]:
+def list_documents(user_id: uuid.UUID, limit: int = 1000) -> list[dict]:
     """Documents owned by one user, newest first."""
     with session_scope() as db:
         rows = db.scalars(

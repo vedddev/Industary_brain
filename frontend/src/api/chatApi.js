@@ -37,6 +37,12 @@ export async function sendChatMessage(question, { provider = "groq", apiKey = ""
   return response.data;
 }
 
+/** Resolves if the provider accepts the key; otherwise rejects with the reason. */
+export async function testProviderKey(provider, apiKey, { signal } = {}) {
+  const response = await api.post("/provider/test", { provider, api_key: apiKey }, { signal });
+  return response.data;
+}
+
 export async function uploadDocuments(files, { signal } = {}) {
   const formData = new FormData();
   files.forEach((file) => formData.append("files", file));
@@ -62,6 +68,18 @@ export async function getServiceHealth() {
 export async function listDocuments({ signal } = {}) {
   const response = await api.get("/documents", { signal });
   return response.data;
+}
+
+/** A Blob for PDFs, { text, truncated } for everything else. */
+export async function getDocumentPreview({ id, file_type: type }, { signal } = {}) {
+  try {
+    const response = await api.get(`/documents/${id}/preview`, { signal, responseType: type === "pdf" ? "blob" : "json" });
+    return response.data;
+  } catch (error) {
+    // When a Blob was asked for, the error message arrives as one too.
+    if (error?.response?.data instanceof Blob) error.response.data = JSON.parse(await error.response.data.text().catch(() => "{}") || "{}");
+    throw error;
+  }
 }
 
 export async function deleteDocument(id) {

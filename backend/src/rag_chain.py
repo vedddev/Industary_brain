@@ -173,6 +173,11 @@ def _invoke(provider: str, api_key: str, messages: list[BaseMessage]):
     raise LLMError(f"{PROVIDERS[provider]['label']} returned an error. Please try again.", 502)
 
 
+def check_key(provider: str, api_key: str) -> None:
+    """Sends one tiny request. Returns quietly if the key works; raises LLMError with the reason if not."""
+    _invoke(provider.strip().lower(), api_key, [HumanMessage(content="Reply with OK.")])
+
+
 # --------------------------------------------------------------------------- prompt building
 _TAGS = re.compile(r"<(/?)(documents?|question|history)\b", re.IGNORECASE)
 

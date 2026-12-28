@@ -56,22 +56,22 @@ export function useChat(workspaceId) {
   }, [activeChatId, chats, setActiveChatId]);
 
   const startNewChat = useCallback(() => {
-    const chat = makeChat();
-    setChats((prev) => [chat, ...prev]);
+    const chat = chats.find(({ messages }) => !messages.length) || makeChat(); // reuse an empty one
+    setChats((prev) => [chat, ...prev.filter(({ id }) => id !== chat.id)]);
     setActiveChatId(chat.id);
     return chat.id;
-  }, [setActiveChatId, setChats]);
+  }, [chats, setActiveChatId, setChats]);
 
   const updateMessages = useCallback((chatId, updater) => {
     setChats((prev) => prev.map((chat) => chat.id === chatId ? { ...chat, messages: updater(chat.messages) } : chat));
   }, [setChats]);
 
-  const sendMessage = useCallback(async (text, { replaceFrom } = {}) => {
+  const sendMessage = useCallback(async (text, { replaceFrom, fresh = false } = {}) => {
     if (!text?.trim() || isLoading) return;
-    let chatId = activeChatId;
-    if (!chatId) chatId = startNewChat();
+    const continuing = !fresh && activeChat;
+    const chatId = continuing ? activeChat.id : startNewChat();
 
-    const earlier = (activeChat?.messages || []).slice(0, replaceFrom);
+    const earlier = (continuing ? activeChat.messages : []).slice(0, replaceFrom);
     updateMessages(chatId, (messages) => [...messages.slice(0, replaceFrom), { id: createId(), role: "user", content: text.trim() }]);
     setChats((prev) => prev.map((chat) => chat.id === chatId && chat.title === "New Chat"
       ? { ...chat, title: text.trim().substring(0, 40) } : chat));
@@ -104,7 +104,7 @@ export function useChat(workspaceId) {
         setIsLoading(false);
       }
     }
-  }, [activeChat, activeChatId, isLoading, workspaceId, setChats, startNewChat, updateMessages]);
+  }, [activeChat, isLoading, workspaceId, setChats, startNewChat, updateMessages]);
 
   const regenerateLast = async () => {
     const messages = activeChat?.messages || [];
@@ -120,7 +120,7 @@ export function useChat(workspaceId) {
   };
   const clearActiveChat = () => {
     if (activeChat) {
-      updateMessages(activeChat.id, () => []);
+      setChats((prev) => prev.map((chat) => chat.id === activeChat.id ? { ...chat, title: "New Chat", messages: [] } : chat));
       toast.success("Chat cleared");
     }
   };

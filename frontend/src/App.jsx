@@ -3,11 +3,14 @@ import { Toaster, toast } from "react-hot-toast";
 import Sidebar from "./components/Sidebar";
 import Header from "./components/Header";
 import ChatWindow from "./components/ChatWindow";
+import WorkspaceHome from "./components/WorkspaceHome";
 import ChatInput from "./components/ChatInput";
+import SettingsModal from "./components/SettingsModal";
 import UserProfile from "./components/UserProfile";
 import { useAuth } from "./AuthContext";
 import { useChat } from "./hooks/useChat";
 import { useLocalStorage } from "./hooks/useLocalStorage";
+import { useProviderKey } from "./hooks/useProviderKey";
 import { deleteDocument, getApiError, getServiceHealth, listDocuments, uploadDocuments } from "./api/chatApi";
 import { chatTranscript } from "./utils/transcript";
 import { isSupportedUpload, uploadSummary } from "./utils/uploads";
@@ -19,9 +22,17 @@ function Workspace({ workspaceId, user, navigate }) {
   const [documents, setDocuments] = useLocalStorage(`iki:${workspaceId}:documents`, []);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settings = useProviderKey(workspaceId);
   const [isUploading, setIsUploading] = useState(false);
   const [serviceStatus, setServiceStatus] = useState(null);
   const uploadRequest = useRef(null);
+  const [view, setView] = useState(() => activeChat?.messages.length ? "chat" : "documents");
+  const [documentsStatus, setDocumentsStatus] = useState("loading");
+  const [documentsAttempt, setDocumentsAttempt] = useState(0);
+  const [draft, setDraft] = useState("");
+  const questionRef = useRef(null);
+  const openChat = view === "chat" ? activeChat : null;
 
   useEffect(() => {
     let active = true;
@@ -32,16 +43,16 @@ function Workspace({ workspaceId, user, navigate }) {
   useEffect(() => {
     if (!user?.id) {
       setDocuments([]);
+      setDocumentsStatus("ready");
       return undefined;
     }
     const controller = new AbortController();
+    setDocumentsStatus("loading");
     listDocuments({ signal: controller.signal })
-      .then((data) => setDocuments(Array.isArray(data?.documents) ? data.documents : []))
-      .catch((error) => {
-        if (error?.name !== "CanceledError" && error?.name !== "AbortError") setDocuments([]);
-      });
+      .then((data) => { setDocuments(Array.isArray(data?.documents) ? data.documents : []); setDocumentsStatus("ready"); })
+      .catch(() => { if (!controller.signal.aborted) setDocumentsStatus("error"); }); // keep showing the last known list
     return () => controller.abort();
-  }, [user?.id, setDocuments]);
+  }, [user?.id, setDocuments, documentsAttempt]);
 
   useEffect(() => () => uploadRequest.current?.abort(), []);
 
@@ -58,6 +69,7 @@ function Workspace({ workspaceId, user, navigate }) {
       const current = await listDocuments({ signal: controller.signal });
       if (uploadRequest.current !== controller) return;
       setDocuments(Array.isArray(current?.documents) ? current.documents : []);
+      setDocumentsStatus("ready");
       const summary = uploadSummary(result);
       toast.success(summary.added);
       summary.failed.forEach((message) => toast.error(message, { duration: 8000 }));
@@ -71,39 +83,54 @@ function Workspace({ workspaceId, user, navigate }) {
     }
   };
 
-  const handleDeleteDocument = async (doc) => {
-    if (!window.confirm(`Delete "${doc.name}"? It will no longer be used to answer questions.`)) return;
-    try {
-      await deleteDocument(doc.id);
-      setDocuments((current) => current.filter((item) => item.id !== doc.id));
-      toast.success("Document deleted.");
-    } catch (error) {
-      toast.error(getApiError(error, "The document could not be deleted."));
+  const handleDeleteDocuments = async (docs) => {
+    let deleted = 0;
+    const failed = [];
+    for (const doc of docs) { // one at a time: the server removes them one by one anyway
+      try {
+        await deleteDocument(doc.id);
+        deleted += 1;
+        setDocuments((current) => current.filter((item) => item.id !== doc.id));
+      } catch (error) {
+        failed.push(`${doc.name}: ${getApiError(error, "could not be deleted.")}`);
+      }
     }
+    if (deleted) toast.success(deleted === 1 ? "Document deleted." : `${deleted} documents deleted.`);
+    if (failed.length) toast.error(failed.length === 1 ? failed[0] : `${failed.length} documents could not be deleted. Please try again.`, { duration: 8000 });
   };
 
+  const openSettings = () => { setMobileSidebarOpen(false); setSettingsOpen(true); };
+  const show = (next) => { setView(next); setMobileSidebarOpen(false); };
+  // Asked from the documents page, a question starts its own conversation.
+  const ask = (text) => { sendMessage(text, { fresh: view !== "chat" }); setView("chat"); };
+  const suggest = (text) => { setDraft(text); questionRef.current?.focus(); };
+  const title = view === "documents" ? "Documents" : openChat?.messages.length ? openChat.title : "New conversation";
+
   const handleExport = async () => {
-    if (!activeChat?.messages.length) { toast.error("There is no conversation to export yet."); return; }
+    if (!openChat?.messages.length) { toast.error("There is no conversation to export yet."); return; }
     try {
       const { exportChatAsPdf } = await import("./utils/exportChat"); // the PDF library is large: load it on demand
-      exportChatAsPdf(activeChat);
+      exportChatAsPdf(openChat);
     } catch {
       toast.error("The conversation could not be exported.");
     }
   };
 
   return <div className="flex h-dvh overflow-hidden bg-[var(--color-background)] text-[var(--color-text)]">
-    <Sidebar chats={chats} documents={documents} activeChatId={activeChatId} onSelectChat={(id) => { setActiveChatId(id); setMobileSidebarOpen(false); }} onNewChat={() => { startNewChat(); setMobileSidebarOpen(false); }} onDeleteChat={deleteChatById} onOpenProfile={() => setProfileOpen(true)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} mobileOpen={mobileSidebarOpen} onCloseMobile={() => setMobileSidebarOpen(false)} workspaceId={workspaceId} user={user} />
-    <div className="flex min-w-0 flex-1 flex-col"><Header chatTitle={activeChat?.title} user={user} transcript={chatTranscript(activeChat)} serviceStatus={serviceStatus} onAddDocuments={() => document.getElementById("workspace-upload")?.click()} onClearChat={clearActiveChat} onExportChat={handleExport} onOpenSidebar={() => setMobileSidebarOpen(true)} onOpenProfile={() => setProfileOpen(true)} />
-      <main className="min-h-0 flex-1 overflow-y-auto"><ChatWindow messages={activeChat?.messages || []} documents={documents} onSelectSuggestion={sendMessage} onRegenerate={regenerateLast} isLoading={isLoading} onUpload={handleUpload} isUploading={isUploading} onDeleteDocument={handleDeleteDocument} /></main>
-      <ChatInput onSend={sendMessage} isLoading={isLoading} onUpload={handleUpload} isUploading={isUploading} />
+    <Sidebar chats={chats} view={view} onOpenDocuments={() => show("documents")} onOpenChat={() => show("chat")} activeChatId={activeChatId} onSelectChat={(id) => { setActiveChatId(id); show("chat"); }} onNewChat={() => { startNewChat(); show("chat"); questionRef.current?.focus(); }} onDeleteChat={deleteChatById} onOpenProfile={() => setProfileOpen(true)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} mobileOpen={mobileSidebarOpen} onCloseMobile={() => setMobileSidebarOpen(false)} onOpenSettings={openSettings} user={user} />
+    <div className="flex min-w-0 flex-1 flex-col" inert={mobileSidebarOpen}><Header title={title} user={user} transcript={chatTranscript(openChat)} serviceStatus={serviceStatus} canClear={Boolean(openChat?.messages.length) && !isLoading} onClearChat={clearActiveChat} onExportChat={handleExport} onOpenSidebar={() => setMobileSidebarOpen(true)} onOpenProfile={() => setProfileOpen(true)} />
+      <main className="min-h-0 flex-1 overflow-y-auto">{view === "chat"
+        ? <ChatWindow messages={openChat?.messages || []} documents={documents} onSelectSuggestion={suggest} onOpenDocuments={() => show("documents")} onRegenerate={settings.hasKey ? regenerateLast : openSettings} isLoading={isLoading} />
+        : <WorkspaceHome documents={documents} status={documentsStatus} onRetry={() => setDocumentsAttempt((count) => count + 1)} onSelectSuggestion={suggest} onUpload={handleUpload} isUploading={isUploading} onDeleteDocuments={handleDeleteDocuments} />}</main>
+      <ChatInput ref={questionRef} text={draft} onTextChange={setDraft} canAttach={view === "chat"} onSend={ask} isLoading={isLoading} onUpload={handleUpload} isUploading={isUploading} hasKey={settings.hasKey} providerLabel={settings.providerLabel} onOpenSettings={openSettings} />
     </div>
+    {settingsOpen && <SettingsModal settings={settings} onClose={() => setSettingsOpen(false)} />}
     <UserProfile open={profileOpen} onClose={() => setProfileOpen(false)} onSignIn={() => navigate("/login")} onSignOut={() => navigate("/login")} />
   </div>;
 }
 
 export default function App() {
-  const { user, loading } = useAuth();
+  const { user, loading, unreachable, retry } = useAuth();
   const [path, setPath] = useState(() => window.location.pathname);
   useEffect(() => {
     const onPopState = () => setPath(window.location.pathname);
@@ -120,7 +147,14 @@ export default function App() {
   }, [user, onAuthPage]);
   if (onAuthPage && !user) return <AuthPage mode={path.slice(1)} onNavigate={navigate} />;
   // Auth restoration finishes before a user's protected document list is requested.
-  if (loading) return null;
+  if (loading) return <p role="status" className="grid h-dvh place-items-center text-sm text-[var(--color-muted)]">Opening your workspace…</p>;
+  if (unreachable) return (
+    <main className="grid h-dvh place-content-center justify-items-center gap-4 p-6 text-center">
+      <h1 className="text-xl font-semibold">The server cannot be reached</h1>
+      <p className="max-w-sm text-sm leading-6 text-[var(--color-muted)]">Your documents and conversations are safe. Check your connection, then try again.</p>
+      <button type="button" onClick={retry} className="button-primary">Try again</button>
+    </main>
+  );
   const workspaceId = user?.id || "guest";
   return <><Workspace key={workspaceId} workspaceId={workspaceId} user={user} navigate={navigate} /><Toaster position="top-center" toastOptions={{ style: { background: "#FFFFFF", color: "#1C2924", border: "1px solid #DFE2D8", boxShadow: "0 10px 30px rgba(28, 41, 36, 0.12)" } }} /></>;
 }

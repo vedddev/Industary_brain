@@ -14,12 +14,15 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [, setCsrfToken] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [unreachable, setUnreachable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const sessionVersion = useRef(0);
 
   const login = useCallback((sessionUser) => {
     if (!sessionUser || typeof sessionUser !== "object") return;
     sessionVersion.current += 1;
     setLoading(false);
+    setUnreachable(false);
     const { csrf_token: token, ...publicUser } = sessionUser;
     clearLegacyWorkspaceStorage();
     setUser((previous) => {
@@ -58,17 +61,20 @@ export function AuthProvider({ children }) {
       .then((sessionUser) => {
         if (mounted && version === sessionVersion.current) login(sessionUser);
       })
-      .catch(() => {
+      .catch((error) => {
         // 401 is the normal guest/expired-session state. The API client keeps the error available
         // to explicit callers, but session restoration should not surface a toast on page load.
         if (mounted && version === sessionVersion.current) {
           setUser(null);
           setCsrfToken(null);
+          setUnreachable(error?.response?.status !== 401); // anything else says nothing about the session
         }
       })
       .finally(() => { if (mounted && version === sessionVersion.current) setLoading(false); });
     return () => { mounted = false; controller.abort(); };
-  }, [login]);
+  }, [login, attempt]);
+
+  const retry = useCallback(() => { setLoading(true); setUnreachable(false); setAttempt((count) => count + 1); }, []);
 
   useEffect(() => {
     const expired = () => { sessionVersion.current += 1; setUser(null); setCsrfToken(null); setRequestCsrfToken(null); setLoading(false); };
@@ -80,9 +86,11 @@ export function AuthProvider({ children }) {
     user,
     isAuthenticated: Boolean(user),
     loading,
+    unreachable,
+    retry,
     login,
     logout,
-  }), [user, loading, login, logout]);
+  }), [user, loading, unreachable, retry, login, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

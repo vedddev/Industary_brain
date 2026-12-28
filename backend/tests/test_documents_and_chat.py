@@ -9,7 +9,7 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 
 import app as app_module
 from app import create_app
-from src import retriever
+from src import rag_chain, retriever
 from src.auth import reset_rate_limits
 from src.rag_chain import AnswerResult, describe_sources
 
@@ -59,6 +59,7 @@ def stored_files(client):
 @pytest.mark.parametrize("method,path,options", [
     ("POST", "/upload", {"files": {"files": ("a.txt", TEXT, "text/plain")}}),
     ("POST", "/chat", {"json": CHAT}),
+    ("POST", "/provider/test", {"json": {"provider": "groq", "api_key": "k"}}),
     ("DELETE", "/documents/00000000-0000-0000-0000-000000000000", {}),
 ])
 def test_writes_without_a_csrf_token_are_rejected(client, method, path, options):
@@ -183,3 +184,102 @@ def test_deleting_also_removes_a_file_stored_under_its_original_name(client):
     document = client.get("/documents").json()["documents"][0]
     client.delete(f"/documents/{document['id']}")
     assert stored_files(client) == []
+
+
+KEY = {"provider": "groq", "api_key": "secret-key-123"}
+
+
+def test_a_provider_key_can_be_tested(client, monkeypatch):
+    used = []
+
+    class Model:
+        def invoke(self, _messages):
+            return "OK"
+
+    monkeypatch.setattr(rag_chain, "_build_llm", lambda provider, key, *_: used.append((provider, key)) or Model())
+    sign_up(client)
+    response = client.post("/provider/test", json=KEY)
+    assert response.status_code == 200 and response.json() == {"status": "ok"}
+    assert used == [("groq", "secret-key-123")]
+
+
+def test_a_rejected_provider_key_is_explained_and_never_logged_or_echoed(client, monkeypatch, caplog):
+    class Model:
+        def invoke(self, _messages):
+            raise RuntimeError("Invalid API key: secret-key-123")
+
+    monkeypatch.setattr(rag_chain, "_build_llm", lambda *_: Model())
+    sign_up(client)
+    with caplog.at_level("DEBUG"):
+        response = client.post("/provider/test", json=KEY)
+    assert response.status_code == 401
+    assert "Groq rejected the API key" in response.json()["error"]
+    assert "secret-key-123" not in response.text + caplog.text
+
+
+@pytest.mark.parametrize("body", [{}, {"provider": "groq"}, {"provider": "nope", "api_key": "k"}, {"provider": "groq", "api_key": 5}, {"provider": "groq", "api_key": "  "}])
+def test_an_invalid_key_test_request_is_refused(client, body):
+    sign_up(client)
+    assert client.post("/provider/test", json=body).status_code == 400
+
+
+def test_testing_a_key_requires_a_session(client):
+    assert client.post("/provider/test", json=KEY).status_code == 401
+
+
+def make_pdf(pages):
+    """A small real PDF with one line of text on each page."""
+    kids = " ".join(f"{4 + i * 2} 0 R" for i in range(len(pages)))
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    for i, text in enumerate(pages):
+        stream = f"BT /F1 12 Tf 40 700 Td ({text}) Tj ET" if text else ""
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {5 + i * 2} 0 R >>")
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    out, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n".encode()
+    table = "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+    return out + f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF".encode()
+
+
+def listed(client):
+    return client.get("/documents").json()["documents"]
+
+
+def test_documents_report_their_page_count_and_an_upload_time_with_a_zone(client):
+    sign_up(client)
+    pdf = make_pdf(["Bearing torque is 45 Nm for this pump housing.", "", "Replace the seal every 4000 running hours."])
+    assert upload(client, "pump.pdf", pdf).status_code == 200
+    assert upload(client, "notes.txt").status_code == 200
+    found = {document["name"]: document for document in listed(client)}
+    assert found["pump.pdf"]["pages"] == 3  # the blank page counts too
+    assert found["notes.txt"]["pages"] is None
+    assert found["pump.pdf"]["created_at"].endswith("+00:00")
+
+
+def test_preview_returns_the_pdf_itself_and_readable_text_for_other_files(client):
+    sign_up(client)
+    pdf = make_pdf(["Bearing torque is 45 Nm for this pump housing."])
+    upload(client, "pump.pdf", pdf)
+    upload(client, "notes.txt")
+    ids = {document["name"]: document["id"] for document in listed(client)}
+    response = client.get(f"/documents/{ids['pump.pdf']}/preview")
+    assert response.content == pdf and response.headers["content-type"] == "application/pdf"
+    assert "no-store" in response.headers["cache-control"]
+    assert client.get(f"/documents/{ids['notes.txt']}/preview").json() == {"text": TEXT.decode().strip(), "truncated": False}
+
+
+def test_a_preview_is_only_for_the_owner_and_explains_a_missing_file(client):
+    sign_up(client)
+    upload(client)
+    document_id = listed(client)[0]["id"]
+    for path in stored_files(client):
+        path.unlink()
+    missing = client.get(f"/documents/{document_id}/preview")
+    assert missing.status_code == 404 and "no longer on the server" in missing.json()["error"]
+    client.cookies.clear()
+    assert client.get(f"/documents/{document_id}/preview").status_code == 401
+    sign_up(client, "other@example.com")
+    assert client.get(f"/documents/{document_id}/preview").json()["error"] == "Document not found."

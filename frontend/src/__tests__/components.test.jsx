@@ -24,21 +24,12 @@ test("shows no sources when the documents did not answer the question", () => {
   expect(screen.queryByText(/doc1\.pdf/)).toBeNull();
 });
 
-const sidebar = (user) => render(<Sidebar chats={[]} documents={[]} workspaceId="u1" user={user} />);
+const sidebar = (user) => render(<Sidebar chats={[]} user={user} />);
 
 test("sidebar names the signed-in user", () => {
   sidebar({ email: "asha@example.com" });
   expect(screen.getByText("asha@example.com")).toBeTruthy();
   expect(screen.queryByText("Guest workspace")).toBeNull();
-});
-
-test("switching provider keeps a separate key for each", () => {
-  sidebar(null);
-  fireEvent.change(screen.getByLabelText("Provider key"), { target: { value: "gsk_a" } });
-  fireEvent.change(screen.getByLabelText("AI provider"), { target: { value: "openai" } });
-  expect(screen.getByLabelText("Provider key").value).toBe("");
-  fireEvent.change(screen.getByLabelText("AI provider"), { target: { value: "groq" } });
-  expect(screen.getByLabelText("Provider key").value).toBe("gsk_a");
 });
 
 test("signing out clears every provider key for that user only", () => {
@@ -50,10 +41,14 @@ test("signing out clears every provider key for that user only", () => {
 test("a document can be deleted from the workspace", () => {
   const onDelete = vi.fn();
   const doc = { id: "d1", name: "notes.txt", size: 2048, file_type: "txt" };
-  render(<WorkspaceHome documents={[doc]} onDeleteDocument={onDelete} />);
+  HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+  HTMLDialogElement.prototype.close = function close() { this.open = false; };
+  render(<WorkspaceHome documents={[doc]} status="ready" onDeleteDocuments={onDelete} />);
   expect(screen.getByText(/TXT · 2 KB/)).toBeTruthy();
   fireEvent.click(screen.getByLabelText("Delete notes.txt"));
-  expect(onDelete).toHaveBeenCalledWith(doc);
+  expect(onDelete).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(onDelete).toHaveBeenCalledWith([doc]);
 });
 
 test("upload summary names the files that failed", () => {

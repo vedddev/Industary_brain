@@ -1,2 +1,14 @@
-@theme { --color-background:#F5F3ED; --color-surface:#FFFFFF; --color-sidebar:#FFFFFF; --color-primary:#356B52; --color-primary-hover:#295541; --color-secondary:#B96F45; --color-text:#1C2924; --color-muted:#69766F; --color-border:#DFE2D8; }
-:root { --color-background:#F5F3ED; --color-surface:#FFFFFF; --color-text:#1C2924; --color-muted:#69766F; --color-primary:#356B52; --color-copper:#B96F45; --color-border:#DFE2D8; --color-green-soft:#EAF1EB; --color-warning:#F6E9DD; }
+/* The app's colours. Every main button uses --color-primary; text colours reach 4.5:1 on white and on the page. */
+:root {
+  --color-background: #F5F3ED;
+  --color-surface: #FFFFFF;
+  --color-text: #1C2924;
+  --color-muted: #56635C;
+  --color-primary: #047857;
+  --color-primary-hover: #065F46;
+  --color-green-soft: #E6F2EC;
+  --color-copper: #8F4E28;
+  --color-warning: #F6E9DD;
+  --color-border: #DFE2D8;
+  --color-border-strong: #7F8C85;
+}

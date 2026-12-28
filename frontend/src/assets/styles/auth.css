@@ -1,8 +1,8 @@
 /* Sign-in and sign-up: a full-page 3D document room with the form on a card in front of it. */
 .auth-shell {
   --field: #065f46;
-  --action: #047857;
-  --action-dark: #065f46;
+  --action: var(--color-primary);
+  --action-dark: var(--color-primary-hover);
   --ink: #10231c;
   --ink-soft: #55665e;
   --danger: #b3261e;

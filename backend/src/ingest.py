@@ -129,7 +129,7 @@ def _load_pdf(path: Path) -> list[Document]:
     except Exception as error:
         log.warning("PDF load failed for %s: %s", path.name, type(error).__name__)
         raise IngestError("This PDF could not be read. It may be corrupt or password-protected.") from error
-    return [Document(page_content=clean_text(p.page_content, rejoin_hyphens=True), metadata={"page": p.metadata.get("page", 0)}) for p in pages]
+    return [Document(page_content=clean_text(p.page_content, rejoin_hyphens=True), metadata={"page": p.metadata.get("page", 0), "page_count": len(pages)}) for p in pages]
 
 
 def _load_csv(path: Path) -> list[Document]:
@@ -169,6 +169,15 @@ _LOADERS = {
 }
 
 
+def preview_text(path: Path, limit: int = 200_000) -> tuple[str, bool]:
+    """Readable text of a file without pages, and whether it was cut short."""
+    if path.suffix.lower() == ".docx":
+        text = "\n\n".join(document.page_content for document in _load_docx(path))
+    else:
+        text = _read_text(path).strip()
+    return text[:limit], len(text) > limit
+
+
 def fingerprint(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -186,6 +195,7 @@ def load_and_split(path: str | Path, display_name: str | None = None) -> list[Do
       file_type    pdf / txt / ...
       doc_id       short hash of the file, to tell versions apart
       page         0-based page number (PDFs only; the /chat endpoint adds 1 for display)
+      page_count   pages in the whole file (PDFs only)
       chunk_index  position of this chunk within the file
       total_chunks how many chunks the file produced
     Raises IngestError (with a user-friendly message) when the file cannot be used.
