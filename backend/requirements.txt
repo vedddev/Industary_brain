@@ -27,3 +27,4 @@ gunicorn==26.2.0
 requests==2.34.2
 pytest==9.1.1
 docx2txt==0.9
+python-multipart
