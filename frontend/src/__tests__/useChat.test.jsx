@@ -1,0 +1,68 @@
+import { StrictMode } from "react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { sendChatMessage } from "../api/chatApi";
+import { useChat } from "../hooks/useChat";
+
+vi.mock("../api/chatApi", () => ({ sendChatMessage: vi.fn(), getApiError: (error) => error.message }));
+
+const mount = () => renderHook(() => useChat("u1"), { wrapper: StrictMode });
+const stored = (name, value) => localStorage.setItem(`iki:u1:${name}`, JSON.stringify(value));
+const messages = (hook) => hook.result.current.activeChat.messages;
+
+beforeEach(() => {
+  localStorage.clear();
+  sendChatMessage.mockReset().mockResolvedValue({ answer: "The answer", sources: [], grounded: true });
+});
+afterEach(cleanup);
+
+test("shows the answer and re-enables sending under StrictMode", async () => {
+  const hook = mount();
+  await act(() => hook.result.current.sendMessage("Question"));
+  expect(messages(hook)[1]).toMatchObject({ content: "The answer", status: "done" });
+  expect(hook.result.current.isLoading).toBe(false);
+});
+
+test("sends the saved API key without JSON quotes", async () => {
+  stored("provider-api-key", "gsk_test");
+  const hook = mount();
+  await act(() => hook.result.current.sendMessage("Question"));
+  expect(sendChatMessage.mock.calls[0][1]).toMatchObject({ provider: "groq", apiKey: "gsk_test" });
+});
+
+test("sends the key that belongs to the selected provider", async () => {
+  stored("provider", "openai");
+  stored("provider-api-key", "gsk_test");
+  stored("provider-api-key:openai", "sk-openai");
+  const hook = mount();
+  await act(() => hook.result.current.sendMessage("Question"));
+  expect(sendChatMessage.mock.calls[0][1]).toMatchObject({ provider: "openai", apiKey: "sk-openai" });
+});
+
+test("sends earlier completed turns as history, leaving out failures", async () => {
+  const hook = mount();
+  await act(() => hook.result.current.sendMessage("First"));
+  sendChatMessage.mockRejectedValueOnce(new Error("offline"));
+  await act(() => hook.result.current.sendMessage("Failed"));
+  await act(() => hook.result.current.sendMessage("Third"));
+  expect(sendChatMessage.mock.calls[2][1].history).toEqual([
+    { role: "user", content: "First" },
+    { role: "assistant", content: "The answer" },
+  ]);
+});
+
+test("marks an answer interrupted by a page refresh instead of typing forever", async () => {
+  stored("active-conversation", "c1");
+  stored("conversations", [{ id: "c1", title: "T", messages: [{ id: "a", role: "assistant", content: "", status: "typing" }] }]);
+  const hook = mount();
+  await waitFor(() => expect(messages(hook)[0].status).toBe("error"));
+});
+
+test("regenerating replaces the last answer", async () => {
+  const hook = mount();
+  await act(() => hook.result.current.sendMessage("Question"));
+  sendChatMessage.mockResolvedValueOnce({ answer: "Better answer", sources: [] });
+  await act(() => hook.result.current.regenerateLast());
+  expect(messages(hook).map((m) => m.content)).toEqual(["Question", "Better answer"]);
+  expect(sendChatMessage.mock.calls[1][1].history).toEqual([]);
+});

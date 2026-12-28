@@ -3,7 +3,7 @@ import { AnimatePresence } from 'framer-motion'
 import MessageBubble from './MessageBubble'
 import WorkspaceHome from './WorkspaceHome'
 
-export default function ChatWindow({ messages, documents = [], onSelectSuggestion, onRegenerate, onReact, isLoading, onUpload, isUploading }) {
+export default function ChatWindow({ messages, documents = [], onSelectSuggestion, onRegenerate, onDeleteDocument, isLoading, onUpload, isUploading }) {
   const bottomRef = useRef(null)
 
   useEffect(() => {
@@ -13,7 +13,7 @@ export default function ChatWindow({ messages, documents = [], onSelectSuggestio
   const lastAssistantId = [...messages].reverse().find((m) => m.role === 'assistant')?.id
 
   if (!messages || messages.length === 0) {
-    return <WorkspaceHome documents={documents} onSelectSuggestion={onSelectSuggestion} onUpload={onUpload} isUploading={isUploading} />
+    return <WorkspaceHome documents={documents} onSelectSuggestion={onSelectSuggestion} onUpload={onUpload} isUploading={isUploading} onDeleteDocument={onDeleteDocument} />
   }
 
   return (
@@ -23,9 +23,7 @@ export default function ChatWindow({ messages, documents = [], onSelectSuggestio
           <MessageBubble
             key={message.id}
             message={message}
-            isLast={message.id === lastAssistantId}
-            onRegenerate={onRegenerate}
-            onReact={onReact}
+            onRegenerate={message.id === lastAssistantId && !isLoading ? onRegenerate : undefined}
           />
         ))}
       </AnimatePresence>

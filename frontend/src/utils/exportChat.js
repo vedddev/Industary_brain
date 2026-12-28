@@ -15,7 +15,7 @@ export function exportChatAsPdf(chat) {
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(18)
-  doc.text(chat.title || 'Forge AI Chat', marginX, y)
+  doc.text(chat.title || 'Conversation', marginX, y)
   y += 28
 
   doc.setFontSize(10)
@@ -25,7 +25,7 @@ export function exportChatAsPdf(chat) {
   doc.setTextColor(20)
 
   chat.messages.forEach((msg) => {
-    const label = msg.role === 'user' ? 'You' : 'Forge AI'
+    const label = msg.role === 'user' ? 'You' : 'Knowledge workspace'
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(11)
     if (y > pageHeight - 80) {
@@ -49,5 +49,5 @@ export function exportChatAsPdf(chat) {
     y += 14
   })
 
-  doc.save(`${(chat.title || 'forge-chat').replace(/\s+/g, '-').toLowerCase()}.pdf`)
+  doc.save(`${(chat.title || 'conversation').replace(/\s+/g, '-').toLowerCase()}.pdf`)
 }
