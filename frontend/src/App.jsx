@@ -118,7 +118,7 @@ export default function App() {
   useEffect(() => {
     if (user && onAuthPage) { window.history.replaceState({}, "", "/"); setPath("/"); }
   }, [user, onAuthPage]);
-  if (onAuthPage && !user) return <AuthPage key={path} mode={path.slice(1)} onNavigate={navigate} />;
+  if (onAuthPage && !user) return <AuthPage mode={path.slice(1)} onNavigate={navigate} />;
   // Auth restoration finishes before a user's protected document list is requested.
   if (loading) return null;
   const workspaceId = user?.id || "guest";
