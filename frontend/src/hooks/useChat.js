@@ -66,13 +66,13 @@ export function useChat(workspaceId) {
     setChats((prev) => prev.map((chat) => chat.id === chatId ? { ...chat, messages: updater(chat.messages) } : chat));
   }, [setChats]);
 
-  const sendMessage = useCallback(async (text, { replaceFrom, fresh = false } = {}) => {
+  const sendMessage = useCallback(async (text, { replaceFrom, fresh = false, scope } = {}) => {
     if (!text?.trim() || isLoading) return;
     const continuing = !fresh && activeChat;
     const chatId = continuing ? activeChat.id : startNewChat();
 
     const earlier = (continuing ? activeChat.messages : []).slice(0, replaceFrom);
-    updateMessages(chatId, (messages) => [...messages.slice(0, replaceFrom), { id: createId(), role: "user", content: text.trim() }]);
+    updateMessages(chatId, (messages) => [...messages.slice(0, replaceFrom), { id: createId(), role: "user", content: text.trim(), scope }]);
     setChats((prev) => prev.map((chat) => chat.id === chatId && chat.title === "New Chat"
       ? { ...chat, title: text.trim().substring(0, 40) } : chat));
 
@@ -87,6 +87,7 @@ export function useChat(workspaceId) {
         provider,
         apiKey: readStored(apiKeyStorageKey(workspaceId, provider), "").trim(),
         history: toHistory(earlier),
+        tags: scope,
         signal: controller.signal,
       });
       if (!activeRef.current || requestRef.current !== controller) return;
@@ -109,7 +110,7 @@ export function useChat(workspaceId) {
   const regenerateLast = async () => {
     const messages = activeChat?.messages || [];
     const index = messages.findLastIndex((message) => message.role === "user");
-    if (index >= 0) await sendMessage(messages[index].content, { replaceFrom: index });
+    if (index >= 0) await sendMessage(messages[index].content, { replaceFrom: index, scope: messages[index].scope });
   };
   const reactToMessage = (messageId, reaction) => {
     if (activeChat) updateMessages(activeChat.id, (messages) => messages.map((message) => message.id === messageId ? { ...message, reaction } : message));

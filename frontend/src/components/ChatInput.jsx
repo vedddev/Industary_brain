@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 import { PaperAirplaneIcon, PaperClipIcon } from "@heroicons/react/24/solid";
 import { KeyIcon } from "@heroicons/react/24/outline";
 import { UPLOAD_ACCEPT } from "../utils/uploads";
+import ScopePicker from "./ScopePicker";
 import Tooltip from "./Tooltip";
 
 const LIMIT = 4000;
 
 /** `canAttach` is off on the documents page, which has its own button for adding files. */
-export default function ChatInput({ ref: textarea, text, onTextChange, canAttach, onSend, isLoading, onUpload, isUploading, hasKey, providerLabel, onOpenSettings }) {
+export default function ChatInput({ ref: textarea, text, onTextChange, canAttach, documents = [], scope, onScopeChange, onSend, isLoading, onUpload, isUploading, hasKey, providerLabel, onOpenSettings }) {
   const file = useRef(null);
 
   useEffect(() => {
@@ -41,8 +42,8 @@ export default function ChatInput({ ref: textarea, text, onTextChange, canAttach
         )}
         <div className="chat-box">
           <textarea ref={textarea} rows={1} maxLength={LIMIT} value={text} onChange={(event) => onTextChange(event.target.value)} onKeyDown={onKeyDown} aria-label="Your question" aria-describedby={hasKey ? undefined : "key-needed"} placeholder="Ask a question about your documents" className="block max-h-40 w-full resize-none border-0 bg-transparent px-2 py-1.5 text-sm leading-6 outline-none placeholder:text-[var(--color-muted)]" />
-          <div className="flex items-center justify-between border-t border-[var(--color-border)] pt-2">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border)] pt-2">
+            <div className="flex min-w-0 items-center gap-2">
               {canAttach && (
                 <>
                   <input ref={file} type="file" accept={UPLOAD_ACCEPT} multiple hidden onChange={onFiles} />
@@ -51,9 +52,10 @@ export default function ChatInput({ ref: textarea, text, onTextChange, canAttach
                   </Tooltip>
                 </>
               )}
-              <span className="hidden text-xs text-[var(--color-muted)] sm:block">{isUploading ? "Uploading documents…" : "Enter to send · Shift + Enter for a line break"}</span>
+              <ScopePicker documents={documents} scope={scope} onChange={onScopeChange} />
+              <span className="hidden shrink-0 text-xs text-[var(--color-muted)] md:block">{isUploading ? "Uploading documents…" : "Enter to send · Shift + Enter for a line break"}</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <span className="hidden text-xs text-[var(--color-muted)] sm:block">{text.length}/{LIMIT}</span>
               <button type="button" onClick={send} disabled={isLoading || !hasKey || !text.trim()} title={hasKey ? undefined : `Add your ${providerLabel} key to send`} className="button-primary h-9 w-9 p-0" aria-label="Send message"><PaperAirplaneIcon className="h-4 w-4" /></button>
             </div>

@@ -3,7 +3,7 @@ import { AnimatePresence } from "framer-motion";
 import MessageBubble from "./MessageBubble";
 import SuggestionCards from "./SuggestionCards";
 
-export default function ChatWindow({ messages, documents = [], onSelectSuggestion, onOpenDocuments, onRegenerate, isLoading }) {
+export default function ChatWindow({ messages, documents = [], onSelectSuggestion, onOpenDocuments, onOpenSource, onRegenerate, isLoading }) {
   const bottomRef = useRef(null);
   const empty = messages.length === 0;
 
@@ -17,7 +17,7 @@ export default function ChatWindow({ messages, documents = [], onSelectSuggestio
       <p className="mt-2 text-sm leading-6 text-[var(--color-muted)]">{documents.length ? "Ask in your own words, or start from one of these." : "Answers come only from your own files, so there is nothing to ask about yet."}</p>
       <div className="mt-6">
         {documents.length
-          ? <SuggestionCards documentCount={documents.length} onSelect={onSelectSuggestion} />
+          ? <SuggestionCards onSelect={onSelectSuggestion} />
           : <button type="button" onClick={onOpenDocuments} className="button-primary">Go to documents</button>}
       </div>
     </div>
@@ -28,7 +28,7 @@ export default function ChatWindow({ messages, documents = [], onSelectSuggestio
     <div role="log" aria-label="Conversation" className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-4 py-7 sm:px-7">
       <AnimatePresence initial={false}>
         {messages.map((message) => (
-          <MessageBubble key={message.id} message={message} onRegenerate={message.id === lastAssistantId && !isLoading ? onRegenerate : undefined} />
+          <MessageBubble key={message.id} message={message} documents={documents} onOpenSource={onOpenSource} onRegenerate={message.id === lastAssistantId && !isLoading ? onRegenerate : undefined} />
         ))}
       </AnimatePresence>
       <div ref={bottomRef} />

@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import secrets
+import shutil
 import uuid
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -15,10 +16,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.auth import auth_router, register_auth_error_handlers, require_auth, require_csrf, trusted_origin
-from src.documents import find_document, list_documents, record_uploads, remove_document
+from src.documents import clean_tags, doc_ids_with_tags, find_document, list_documents, record_uploads, remove_document, set_tags
 from src.database import check_database, configure_database, dispose_database, purge_expired_sessions
 from src.ingest import IngestError, fingerprint, load_and_split, max_files, max_upload_bytes, preview_text, save_upload
 from src.retriever import KnowledgeBaseEmptyError, create_vectorstore, delete_document_vectors, get_retriever
+from src.samples import SAMPLES, SAMPLES_DIR
 from src.rag_chain import LLMError, answer_question, check_key, describe_sources, search_query, supported_providers
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -125,7 +127,7 @@ def create_app(test_config: dict | None = None) -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware, allow_origins=config["CORS_ORIGINS"], allow_credentials=True,
-        allow_methods=["GET", "POST", "DELETE", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"],
     )
 
     @app.middleware("http")
@@ -164,6 +166,31 @@ def create_app(test_config: dict | None = None) -> FastAPI:
     def home():
         return {"message": "Industrial Knowledge Intelligence API"}
 
+    def read_file(saved: Path, name: str, user) -> tuple[list, dict]:
+        """Splits one stored file into chunks for this user, and describes it for the response and the database."""
+        chunks = load_and_split(str(saved), display_name=name)
+        for chunk in chunks:
+            chunk.metadata["owner_id"] = str(user.id)
+        first = chunks[0].metadata
+        return chunks, {
+            "file": name, "chunks": len(chunks), "doc_id": first["doc_id"], "file_type": first["file_type"],
+            "size_bytes": saved.stat().st_size, "pages": first.get("page_count"),
+        }
+
+    def index_files(chunks: list, files: list[tuple[Path, dict]], user) -> bool:
+        """Indexes the chunks, then keeps the files under their permanent names. On failure nothing is kept."""
+        try:
+            create_vectorstore(chunks)
+        except Exception:
+            logging.getLogger("app").exception("Vector store update failed")
+            for saved, _ in files:
+                saved.unlink(missing_ok=True)
+            return False
+        for saved, details in files:
+            os.replace(saved, saved.with_name(details["doc_id"] + saved.suffix))
+        record_uploads([details for _, details in files], user.id)  # best effort: never blocks or fails the upload
+        return True
+
     @app.post("/upload", dependencies=[Depends(trusted_origin)])
     def upload_documents(files: list[UploadFile] | None = File(default=None), auth=Depends(require_csrf)):
         _, user = auth
@@ -172,8 +199,7 @@ def create_app(test_config: dict | None = None) -> FastAPI:
         if len(files) > max_files():
             return _error(f"Too many files. Upload at most {max_files()} at a time.", 400)
 
-        all_chunks, accepted, skipped = [], [], []
-        saved_files = []  # (temporary path, permanent path); kept only once indexing succeeds
+        all_chunks, accepted, skipped = [], [], []  # accepted: (stored file, details)
         for file in files:
             shown_name = Path(file.filename or "").name or "(unnamed file)"
             saved = None
@@ -181,9 +207,7 @@ def create_app(test_config: dict | None = None) -> FastAPI:
                 user_upload_dir = app.state.upload_dir / str(user.id)
                 user_upload_dir.mkdir(parents=True, exist_ok=True)
                 saved, name = save_upload(file, user_upload_dir, max_upload_bytes())  # type/size checks, safe name
-                chunks = load_and_split(str(saved), display_name=name)
-                for chunk in chunks:
-                    chunk.metadata["owner_id"] = str(user.id)
+                chunks, details = read_file(saved, name, user)
             except IngestError as problem:
                 skipped.append({"file": shown_name, "error": str(problem)})
             except Exception:
@@ -191,12 +215,7 @@ def create_app(test_config: dict | None = None) -> FastAPI:
                 skipped.append({"file": shown_name, "error": "This file could not be processed."})
             else:
                 all_chunks.extend(chunks)
-                saved_files.append((saved, saved.with_name(chunks[0].metadata["doc_id"] + saved.suffix)))
-                accepted.append({
-                    "file": name, "chunks": len(chunks), "doc_id": chunks[0].metadata["doc_id"],
-                    "file_type": chunks[0].metadata["file_type"], "size_bytes": saved.stat().st_size,
-                    "pages": chunks[0].metadata.get("page_count"),
-                })
+                accepted.append((saved, details))
                 continue
             if saved is not None:  # do not keep files that failed to ingest
                 saved.unlink(missing_ok=True)
@@ -204,18 +223,29 @@ def create_app(test_config: dict | None = None) -> FastAPI:
         if not all_chunks:
             message = skipped[0]["error"] if len(skipped) == 1 else "None of the files could be processed."
             return JSONResponse({"error": message, "skipped": skipped}, status_code=422)
-        try:
-            create_vectorstore(all_chunks)
-        except Exception:
-            logging.getLogger("app").exception("Vector store update failed")
-            for temporary, _ in saved_files:
-                temporary.unlink(missing_ok=True)
+        if not index_files(all_chunks, accepted, user):
             return _error("The documents were read but could not be indexed. Please try again.", 500)
-        for temporary, permanent in saved_files:
-            os.replace(temporary, permanent)
-        record_uploads(accepted, user.id)  # best effort: never blocks or fails the upload
         # "status", "documents" and "chunks" are unchanged; "files" and "skipped" are new extras.
-        return {"status": "success", "documents": len(accepted), "chunks": len(all_chunks), "files": accepted, "skipped": skipped}
+        return {"status": "success", "documents": len(accepted), "chunks": len(all_chunks), "files": [details for _, details in accepted], "skipped": skipped}
+
+    @app.post("/samples", dependencies=[Depends(trusted_origin)])
+    def load_samples(auth=Depends(require_csrf)):
+        """Adds the fictional sample documents, tagged, to this user's workspace. Safe to repeat."""
+        _, user = auth
+        folder = app.state.upload_dir / str(user.id)
+        folder.mkdir(parents=True, exist_ok=True)
+        all_chunks, files = [], []
+        for name in SAMPLES:
+            copy = folder / f"{uuid.uuid4().hex}{Path(name).suffix}"
+            shutil.copyfile(SAMPLES_DIR / name, copy)
+            chunks, details = read_file(copy, name, user)
+            all_chunks.extend(chunks)
+            files.append((copy, details))
+        if not index_files(all_chunks, files, user):
+            return _error("The sample documents could not be loaded. Please try again.", 500)
+        for _, details in files:
+            set_tags(user.id, SAMPLES[details["file"]], doc_id=details["doc_id"])
+        return {"status": "success", "documents": len(files)}
 
     @app.get("/documents")
     def documents(auth=Depends(require_auth)):
@@ -248,6 +278,15 @@ def create_app(test_config: dict | None = None) -> FastAPI:
         except IngestError as problem:
             return _error(str(problem), 422)
         return JSONResponse({"text": text, "truncated": truncated}, headers=headers)
+
+    @app.put("/documents/{document_id}/tags", dependencies=[Depends(trusted_origin)])
+    def tag_document(document_id: uuid.UUID, data: dict = Body(...), auth=Depends(require_csrf)):
+        _, user = auth
+        try:
+            tags = clean_tags(data)
+        except ValueError as problem:
+            return _error(str(problem))
+        return set_tags(user.id, tags, document_id=document_id) or _error("Document not found.", 404)
 
     @app.delete("/documents/{document_id}", dependencies=[Depends(trusted_origin)])
     def delete_document(document_id: uuid.UUID, auth=Depends(require_csrf)):
@@ -289,9 +328,17 @@ def create_app(test_config: dict | None = None) -> FastAPI:
             return _error(f"Question is too long. Keep it under {MAX_QUESTION_CHARS} characters.", 400)
         history = data.get("history")  # optional: [{"role": "user"|"assistant", "content": "..."}] for follow-up questions
 
+        try:
+            tags = clean_tags(data.get("tags") or {})  # optional: only search documents with these tags
+        except ValueError as problem:
+            return _error(str(problem))
+
         def work():
+            doc_ids = doc_ids_with_tags(user.id, tags) if any(tags.values()) else None
+            if doc_ids == []:
+                return _error("No documents have the selected tags. Change the selection and ask again.", 409)
             try:
-                docs = get_retriever(user.id).invoke(search_query(question, history))
+                docs = get_retriever(user.id, doc_ids).invoke(search_query(question, history))
             except KnowledgeBaseEmptyError as problem:
                 return _error(str(problem), 409)
             except Exception:

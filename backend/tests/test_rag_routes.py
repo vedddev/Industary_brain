@@ -37,7 +37,7 @@ def register(client, email):
 
 def test_chat_requires_auth_and_retrieves_for_the_session_owner(tmp_path, monkeypatch):
     seen_owners = []
-    monkeypatch.setattr(app_module, "get_retriever", lambda user_id: seen_owners.append(str(user_id)) or FakeRetriever())
+    monkeypatch.setattr(app_module, "get_retriever", lambda user_id, *_: seen_owners.append(str(user_id)) or FakeRetriever())
     monkeypatch.setattr(
         app_module,
         "answer_question",

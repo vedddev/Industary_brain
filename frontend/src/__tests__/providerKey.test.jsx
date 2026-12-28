@@ -5,6 +5,7 @@ import ChatInput from "../components/ChatInput";
 import Header from "../components/Header";
 import SettingsModal from "../components/SettingsModal";
 import { testProviderKey } from "../api/chatApi";
+import { NO_TAGS } from "../utils/tags";
 import { useProviderKey } from "../hooks/useProviderKey";
 
 vi.mock("../api/chatApi", () => ({ testProviderKey: vi.fn(), getApiError: (error) => error.message }));
@@ -23,7 +24,7 @@ function Settings() {
 }
 function Chat(props) {
   const [text, setText] = useState("");
-  return <ChatInput {...props} ref={useRef(null)} text={text} onTextChange={setText} />;
+  return <ChatInput {...props} ref={useRef(null)} scope={NO_TAGS} text={text} onTextChange={setText} />;
 }
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name) => fireEvent.click(screen.getByRole("button", { name }));

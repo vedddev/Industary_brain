@@ -6,13 +6,15 @@ import ChatWindow from "./components/ChatWindow";
 import WorkspaceHome from "./components/WorkspaceHome";
 import ChatInput from "./components/ChatInput";
 import SettingsModal from "./components/SettingsModal";
+import DocumentPreview from "./components/DocumentPreview";
 import UserProfile from "./components/UserProfile";
 import { useAuth } from "./AuthContext";
 import { useChat } from "./hooks/useChat";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useProviderKey } from "./hooks/useProviderKey";
-import { deleteDocument, getApiError, getServiceHealth, listDocuments, uploadDocuments } from "./api/chatApi";
+import { deleteDocument, getApiError, getServiceHealth, listDocuments, loadSampleDocuments, saveDocumentTags, uploadDocuments } from "./api/chatApi";
 import { chatTranscript } from "./utils/transcript";
+import { NO_TAGS, pruneTags, tagNames, tagsInUse } from "./utils/tags";
 import { isSupportedUpload, uploadSummary } from "./utils/uploads";
 import AuthPage from "./components/AuthPage";
 
@@ -32,6 +34,9 @@ function Workspace({ workspaceId, user, navigate }) {
   const [documentsAttempt, setDocumentsAttempt] = useState(0);
   const [draft, setDraft] = useState("");
   const questionRef = useRef(null);
+  const [chosenScope, setScope] = useState(NO_TAGS);
+  const scope = pruneTags(chosenScope, tagsInUse(documents));
+  const [citation, setCitation] = useState(null); // the source being read: { doc, page, passage }
   const openChat = view === "chat" ? activeChat : null;
 
   useEffect(() => {
@@ -59,11 +64,21 @@ function Workspace({ workspaceId, user, navigate }) {
   const handleUpload = async (files) => {
     if (!user?.id) { toast.error("Sign in to upload documents."); navigate("/login"); return; }
     if (files.some((file) => !isSupportedUpload(file))) { toast.error("Only PDF, DOCX, TXT, MD and CSV files can be uploaded."); return; }
+    await addDocuments((options) => uploadDocuments(files, options));
+  };
+
+  const handleLoadSamples = () => {
+    if (!user?.id) { toast.error("Sign in to load the sample documents."); navigate("/login"); return; }
+    addDocuments(loadSampleDocuments);
+  };
+
+  /** Runs an upload-like request, then reloads the list. */
+  const addDocuments = async (send) => {
     const controller = new AbortController();
     uploadRequest.current = controller;
     setIsUploading(true);
     try {
-      const result = await uploadDocuments(files, { signal: controller.signal });
+      const result = await send({ signal: controller.signal });
       if (uploadRequest.current !== controller) return;
       // Reload the server-owned list instead of trusting a stale local upload result.
       const current = await listDocuments({ signal: controller.signal });
@@ -81,6 +96,11 @@ function Workspace({ workspaceId, user, navigate }) {
         setIsUploading(false);
       }
     }
+  };
+
+  const handleSaveTags = async (doc, tags) => {
+    const saved = await saveDocumentTags(doc.id, tags);
+    setDocuments((current) => current.map((item) => item.id === doc.id ? saved : item));
   };
 
   const handleDeleteDocuments = async (docs) => {
@@ -102,7 +122,7 @@ function Workspace({ workspaceId, user, navigate }) {
   const openSettings = () => { setMobileSidebarOpen(false); setSettingsOpen(true); };
   const show = (next) => { setView(next); setMobileSidebarOpen(false); };
   // Asked from the documents page, a question starts its own conversation.
-  const ask = (text) => { sendMessage(text, { fresh: view !== "chat" }); setView("chat"); };
+  const ask = (text) => { sendMessage(text, { fresh: view !== "chat", scope: tagNames(scope).length ? scope : undefined }); setView("chat"); };
   const suggest = (text) => { setDraft(text); questionRef.current?.focus(); };
   const title = view === "documents" ? "Documents" : openChat?.messages.length ? openChat.title : "New conversation";
 
@@ -120,11 +140,12 @@ function Workspace({ workspaceId, user, navigate }) {
     <Sidebar chats={chats} view={view} onOpenDocuments={() => show("documents")} onOpenChat={() => show("chat")} activeChatId={activeChatId} onSelectChat={(id) => { setActiveChatId(id); show("chat"); }} onNewChat={() => { startNewChat(); show("chat"); questionRef.current?.focus(); }} onDeleteChat={deleteChatById} onOpenProfile={() => setProfileOpen(true)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} mobileOpen={mobileSidebarOpen} onCloseMobile={() => setMobileSidebarOpen(false)} onOpenSettings={openSettings} user={user} />
     <div className="flex min-w-0 flex-1 flex-col" inert={mobileSidebarOpen}><Header title={title} user={user} transcript={chatTranscript(openChat)} serviceStatus={serviceStatus} canClear={Boolean(openChat?.messages.length) && !isLoading} onClearChat={clearActiveChat} onExportChat={handleExport} onOpenSidebar={() => setMobileSidebarOpen(true)} onOpenProfile={() => setProfileOpen(true)} />
       <main className="min-h-0 flex-1 overflow-y-auto">{view === "chat"
-        ? <ChatWindow messages={openChat?.messages || []} documents={documents} onSelectSuggestion={suggest} onOpenDocuments={() => show("documents")} onRegenerate={settings.hasKey ? regenerateLast : openSettings} isLoading={isLoading} />
-        : <WorkspaceHome documents={documents} status={documentsStatus} onRetry={() => setDocumentsAttempt((count) => count + 1)} onSelectSuggestion={suggest} onUpload={handleUpload} isUploading={isUploading} onDeleteDocuments={handleDeleteDocuments} />}</main>
-      <ChatInput ref={questionRef} text={draft} onTextChange={setDraft} canAttach={view === "chat"} onSend={ask} isLoading={isLoading} onUpload={handleUpload} isUploading={isUploading} hasKey={settings.hasKey} providerLabel={settings.providerLabel} onOpenSettings={openSettings} />
+        ? <ChatWindow messages={openChat?.messages || []} documents={documents} onSelectSuggestion={suggest} onOpenDocuments={() => show("documents")} onOpenSource={setCitation} onRegenerate={settings.hasKey ? regenerateLast : openSettings} isLoading={isLoading} />
+        : <WorkspaceHome documents={documents} status={documentsStatus} onRetry={() => setDocumentsAttempt((count) => count + 1)} onSelectSuggestion={suggest} onUpload={handleUpload} isUploading={isUploading} onDeleteDocuments={handleDeleteDocuments} onSaveTags={handleSaveTags} onLoadSamples={handleLoadSamples} />}</main>
+      <ChatInput ref={questionRef} text={draft} onTextChange={setDraft} canAttach={view === "chat"} documents={documents} scope={scope} onScopeChange={setScope} onSend={ask} isLoading={isLoading} onUpload={handleUpload} isUploading={isUploading} hasKey={settings.hasKey} providerLabel={settings.providerLabel} onOpenSettings={openSettings} />
     </div>
     {settingsOpen && <SettingsModal settings={settings} onClose={() => setSettingsOpen(false)} />}
+    {citation && <DocumentPreview {...citation} onClose={() => setCitation(null)} />}
     <UserProfile open={profileOpen} onClose={() => setProfileOpen(false)} onSignIn={() => navigate("/login")} onSignOut={() => navigate("/login")} />
   </div>;
 }

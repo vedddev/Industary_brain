@@ -83,3 +83,12 @@ test("new conversations do not pile up, and clearing also resets the title", asy
   act(() => { hook.result.current.startNewChat(); });
   expect(hook.result.current.chats).toHaveLength(1);
 });
+
+test("a question limited to tags keeps its limit when regenerated", async () => {
+  const scope = { plant: [], machine: ["P-101"], type: [] };
+  const hook = mount();
+  await act(() => hook.result.current.sendMessage("Torque?", { scope }));
+  await act(() => hook.result.current.regenerateLast());
+  expect(sendChatMessage.mock.calls.map(([, options]) => options.tags)).toEqual([scope, scope]);
+  expect(messages(hook)[0].scope).toEqual(scope);
+});

@@ -1,3 +1,5 @@
+import { tagNames } from "./tags";
+
 export const formatSize = (bytes) => {
   if (!Number.isFinite(bytes)) return null;
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -16,7 +18,8 @@ export function documentDetails(doc) {
   return [typeLabel(doc), doc.pages && `${doc.pages} ${doc.pages === 1 ? "page" : "pages"}`, formatSize(doc.size), date && `Uploaded ${date}`].filter(Boolean).join(" · ");
 }
 
+/** `query` matches names and tags. */
 export function filterDocuments(documents, { query, type }) {
   const wanted = query.trim().toLowerCase();
-  return documents.filter((doc) => (!type || typeLabel(doc) === type) && doc.name.toLowerCase().includes(wanted));
+  return documents.filter((doc) => (!type || typeLabel(doc) === type) && [doc.name, ...tagNames(doc.tags)].some((text) => text.toLowerCase().includes(wanted)));
 }

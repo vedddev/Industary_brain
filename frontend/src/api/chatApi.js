@@ -26,12 +26,13 @@ api.interceptors.response.use(
   },
 );
 
-export async function sendChatMessage(question, { provider = "groq", apiKey = "", history = [], signal } = {}) {
+export async function sendChatMessage(question, { provider = "groq", apiKey = "", history = [], tags, signal } = {}) {
   const response = await api.post("/chat", {
     question,
     provider,
     api_key: apiKey,
     history,
+    tags,
   }, { signal });
 
   return response.data;
@@ -80,6 +81,17 @@ export async function getDocumentPreview({ id, file_type: type }, { signal } = {
     if (error?.response?.data instanceof Blob) error.response.data = JSON.parse(await error.response.data.text().catch(() => "{}") || "{}");
     throw error;
   }
+}
+
+/** Replaces a document's tags; returns the updated document. */
+export async function saveDocumentTags(id, tags) {
+  const response = await api.put(`/documents/${id}/tags`, tags);
+  return response.data;
+}
+
+export async function loadSampleDocuments({ signal } = {}) {
+  const response = await api.post("/samples", null, { signal });
+  return response.data;
 }
 
 export async function deleteDocument(id) {

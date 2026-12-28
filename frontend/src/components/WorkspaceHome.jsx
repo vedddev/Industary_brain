@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { DocumentTextIcon, ExclamationTriangleIcon, EyeIcon, MagnifyingGlassIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { DocumentTextIcon, ExclamationTriangleIcon, EyeIcon, MagnifyingGlassIcon, TagIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { documentDetails, filterDocuments, typeLabel } from "../utils/documents";
+import { tagNames, tagsInUse } from "../utils/tags";
 import ConfirmDialog from "./ConfirmDialog";
 import DocumentPreview from "./DocumentPreview";
 import DocumentUpload from "./DocumentUpload";
 import SuggestionCards from "./SuggestionCards";
+import TagDialog from "./TagDialog";
 
 const plural = (count) => `${count} ${count === 1 ? "document" : "documents"}`;
 const NAMES_SHOWN = 5;
@@ -13,7 +15,7 @@ function Page({ children }) {
   return <div className="workspace-scroll mx-auto w-full max-w-5xl px-4 py-7 sm:px-7 lg:px-10 lg:py-10">{children}</div>;
 }
 
-function DocumentRow({ doc, selected, onSelect, onPreview, onDelete }) {
+function DocumentRow({ doc, selected, onSelect, onTag, onPreview, onDelete }) {
   return (
     <article className="document-row" data-selected={selected}>
       <input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Select ${doc.name}`} className="checkbox" />
@@ -21,19 +23,29 @@ function DocumentRow({ doc, selected, onSelect, onPreview, onDelete }) {
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-sm font-medium" title={doc.name}>{doc.name}</h2>
         <p className="mt-0.5 text-xs text-[var(--color-muted)]">{documentDetails(doc)}</p>
+        {(doc.sample || tagNames(doc.tags).length > 0) && (
+          <ul aria-label="Tags" className="mt-2 flex flex-wrap gap-1.5">
+            {doc.sample && <li className="tag tag-sample">Sample, not real</li>}
+            {tagNames(doc.tags).map((name) => <li key={name} className="tag">{name}</li>)}
+          </ul>
+        )}
       </div>
-      <button type="button" onClick={onPreview} aria-label={`Preview ${doc.name}`} title="Preview" className="icon-button shrink-0"><EyeIcon className="h-4 w-4" /></button>
-      <button type="button" onClick={onDelete} aria-label={`Delete ${doc.name}`} title="Delete" className="icon-button shrink-0"><TrashIcon className="h-4 w-4" /></button>
+      <div className="document-actions">
+      <button type="button" onClick={onTag} aria-label={`Tag ${doc.name}`} title="Tags" className="icon-button"><TagIcon className="h-4 w-4" /></button>
+      <button type="button" onClick={onPreview} aria-label={`Preview ${doc.name}`} title="Preview" className="icon-button"><EyeIcon className="h-4 w-4" /></button>
+      <button type="button" onClick={onDelete} aria-label={`Delete ${doc.name}`} title="Delete" className="icon-button"><TrashIcon className="h-4 w-4" /></button>
+      </div>
     </article>
   );
 }
 
-function DocumentList({ documents, onDeleteDocuments }) {
+function DocumentList({ documents, onDeleteDocuments, onSaveTags }) {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [selected, setSelected] = useState(() => new Set());
   const [deleting, setDeleting] = useState(null);
   const [previewing, setPreviewing] = useState(null);
+  const [tagging, setTagging] = useState(null);
 
   const types = [...new Set(documents.map(typeLabel))].sort();
   const activeType = types.includes(type) ? type : ""; // its last document may have been deleted
@@ -71,7 +83,7 @@ function DocumentList({ documents, onDeleteDocuments }) {
             {chosen.length > 0 && <button type="button" onClick={() => setDeleting(chosen)} className="button-secondary text-red-700"><TrashIcon className="h-4 w-4" />{`Delete ${chosen.length} selected`}</button>}
           </div>
           <div className="mt-2 grid gap-2.5">
-            {shown.map((doc) => <DocumentRow key={doc.id} doc={doc} selected={selected.has(doc.id)} onSelect={(event) => toggle([doc], event.target.checked)} onPreview={() => setPreviewing(doc)} onDelete={() => setDeleting([doc])} />)}
+            {shown.map((doc) => <DocumentRow key={doc.id} doc={doc} selected={selected.has(doc.id)} onSelect={(event) => toggle([doc], event.target.checked)} onTag={() => setTagging(doc)} onPreview={() => setPreviewing(doc)} onDelete={() => setDeleting([doc])} />)}
           </div>
         </>
       ) : (
@@ -88,13 +100,15 @@ function DocumentList({ documents, onDeleteDocuments }) {
           <span className="mt-2 block">{`${deleting.length === 1 ? "It" : "They"} will no longer be used to answer questions. This cannot be undone.`}</span>
         </ConfirmDialog>
       )}
+      {tagging && <TagDialog doc={tagging} inUse={tagsInUse(documents.filter((doc) => doc.id !== tagging.id))} onSave={(tags) => onSaveTags(tagging, tags)} onClose={() => setTagging(null)} />}
       {previewing && <DocumentPreview doc={previewing} onClose={() => setPreviewing(null)} />}
     </>
   );
 }
 
 /** The documents page. `status` is "loading", "error" or "ready". */
-export default function WorkspaceHome({ documents, status, onRetry, onUpload, isUploading, onSelectSuggestion, onDeleteDocuments }) {
+export default function WorkspaceHome({ documents, status, onRetry, onUpload, isUploading, onSelectSuggestion, onDeleteDocuments, onSaveTags, onLoadSamples }) {
+  const samples = onLoadSamples && <button type="button" onClick={onLoadSamples} disabled={isUploading} className="button-secondary">Load sample documents</button>;
   const failed = status === "error" && (
     <div role="alert" className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-[#e6cdb8] bg-[var(--color-warning)] px-4 py-3 text-sm">
       <ExclamationTriangleIcon className="h-5 w-5 shrink-0" />
@@ -119,6 +133,10 @@ export default function WorkspaceHome({ documents, status, onRetry, onUpload, is
         <p className="mt-3 max-w-xl text-base leading-7 text-[var(--color-muted)]">Add manuals, SOPs, reports or technical references, then ask questions across all of them.</p>
         <div className="mt-7"><DocumentUpload onUpload={onUpload} isUploading={isUploading} /></div>
         <p className="mt-3 text-xs leading-5 text-[var(--color-muted)]">PDF, DOCX, TXT, MD and CSV files are supported. Scanned documents need readable text.</p>
+        <div className="mt-8 flex flex-col items-start gap-3 border-t border-[var(--color-border)] pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm leading-6 text-[var(--color-muted)]">No files at hand? Try the app with four made-up documents about a pump. They are marked as samples.</p>
+          <div className="shrink-0">{samples}</div>
+        </div>
       </section>
     </Page>
   );
@@ -130,13 +148,16 @@ export default function WorkspaceHome({ documents, status, onRetry, onUpload, is
           <h1 className="text-2xl font-semibold tracking-[-0.025em]">Documents</h1>
           <p role="status" className="mt-1.5 text-sm text-[var(--color-muted)]">{isUploading ? "Reading your files. Large ones can take a minute." : `${plural(documents.length)} ready for questions`}</p>
         </div>
-        <DocumentUpload compact onUpload={onUpload} isUploading={isUploading} />
+        <div className="flex flex-wrap gap-2">
+          {!documents.some((doc) => doc.sample) && samples}
+          <DocumentUpload compact onUpload={onUpload} isUploading={isUploading} />
+        </div>
       </div>
       {failed}
-      <DocumentList documents={documents} onDeleteDocuments={onDeleteDocuments} />
+      <DocumentList documents={documents} onDeleteDocuments={onDeleteDocuments} onSaveTags={onSaveTags} />
       <section className="mt-10">
         <h2 className="mb-3 text-base font-semibold">Ask about these documents</h2>
-        <SuggestionCards documentCount={documents.length} onSelect={onSelectSuggestion} />
+        <SuggestionCards onSelect={onSelectSuggestion} />
       </section>
     </Page>
   );

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ChatWindow from "../components/ChatWindow";
 import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
-import SuggestionCards from "../components/SuggestionCards";
 import WorkspaceHome from "../components/WorkspaceHome";
 
 beforeEach(() => {
@@ -60,15 +59,6 @@ test("loading, failed and empty lists each look different", () => {
   expect(onRetry).toHaveBeenCalled();
   rerender(<WorkspaceHome documents={[]} status="ready" />);
   expect(screen.getByText(/Start with your technical documents/)).toBeTruthy();
-});
-
-test("comparing is offered only with two or more documents", () => {
-  const onSelect = vi.fn();
-  const { rerender } = render(<SuggestionCards documentCount={1} onSelect={onSelect} />);
-  expect(screen.queryByText("Compare viewpoints")).toBeNull();
-  rerender(<SuggestionCards documentCount={2} onSelect={onSelect} />);
-  fireEvent.click(screen.getByText("Compare viewpoints"));
-  expect(onSelect).toHaveBeenCalledWith(expect.stringContaining("Compare"));
 });
 
 test("a disabled Share button says why and does not open", () => {

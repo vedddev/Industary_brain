@@ -118,7 +118,7 @@ def test_chat_with_no_documents_asks_for_an_upload(client):
 def test_chat_search_failure_does_not_blame_missing_documents(client, monkeypatch):
     sign_up(client)
 
-    def broken(_user_id):
+    def broken(*_):
         raise retriever.VectorStoreError("embedding key rejected")
 
     monkeypatch.setattr(app_module, "get_retriever", broken)
@@ -136,7 +136,7 @@ def test_follow_up_questions_search_with_the_previous_question(client, monkeypat
             searched.append(query)
             return []
 
-    monkeypatch.setattr(app_module, "get_retriever", lambda _user_id: Recorder())
+    monkeypatch.setattr(app_module, "get_retriever", lambda *_: Recorder())
     history = [{"role": "user", "content": "Describe pump P-101"}, {"role": "assistant", "content": "It is a pump."}]
     client.post("/chat", json={**CHAT, "question": "What is its limit?", "history": history})
     assert "P-101" in searched[0] and "What is its limit?" in searched[0]

@@ -9,6 +9,7 @@ import {
   ShareIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
+import { useDismiss } from "../hooks/useDismiss";
 import { initials } from "../utils/user";
 import ConfirmDialog from "./ConfirmDialog";
 import Tooltip from "./Tooltip";
@@ -31,25 +32,6 @@ function IconButton({ label, children, className, ...props }) {
       {children}
     </button>
   );
-}
-
-/** Closes a menu on an outside click or Escape. */
-function useDismiss(ref, open, close) {
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => ref.current && !ref.current.contains(e.target) && close();
-    const onKey = (e) => {
-      if (e.key !== "Escape") return;
-      close();
-      ref.current?.querySelector("button")?.focus(); // back to the button that opened it
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [ref, open, close]);
 }
 
 const MAX_EMAIL_CHARS = 1500; // mail apps reject very long mailto links

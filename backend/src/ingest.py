@@ -169,12 +169,10 @@ _LOADERS = {
 }
 
 
-def preview_text(path: Path, limit: int = 200_000) -> tuple[str, bool]:
-    """Readable text of a file without pages, and whether it was cut short."""
-    if path.suffix.lower() == ".docx":
-        text = "\n\n".join(document.page_content for document in _load_docx(path))
-    else:
-        text = _read_text(path).strip()
+def preview_text(path: Path, limit: int = 1_000_000) -> tuple[str, bool]:
+    """Readable text of a file without pages, and whether it was cut short.
+    It is the same text that is indexed, so a cited passage can be found in it."""
+    text = "\n\n".join(document.page_content for document in _LOADERS[path.suffix.lower()](path))
     return text[:limit], len(text) > limit
 
 

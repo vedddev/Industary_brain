@@ -134,7 +134,8 @@ def delete_document_vectors(user_id, doc_id: str) -> None:
         store.delete(where={"$and": [{"owner_id": str(user_id)}, {"doc_id": doc_id}]})
 
 
-def get_retriever(user_id):
+def get_retriever(user_id, doc_ids=None):
+    """Searches one user's documents, or only those listed in `doc_ids`."""
     store = _store()
     owner_filter = {"owner_id": str(user_id)}
 
@@ -147,7 +148,8 @@ def get_retriever(user_id):
                 "Upload a supported document before asking a question."
             )
 
-        return store.as_retriever(search_kwargs={"k": 5, "filter": owner_filter})
+        search_filter = owner_filter if doc_ids is None else {"$and": [owner_filter, {"doc_id": {"$in": list(doc_ids)}}]}
+        return store.as_retriever(search_kwargs={"k": 5, "filter": search_filter})
 
     except KnowledgeBaseEmptyError:
         raise
