@@ -18,12 +18,6 @@ ENV_FILE = BASE_DIR / ".env"
 
 load_dotenv(dotenv_path=ENV_FILE, override=True)
 
-api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
-
-print("Looking for .env at:", ENV_FILE)
-print("Does .env exist?", ENV_FILE.is_file())
-print("Gemini API key loaded?", bool(api_key))
-
 PERSIST_DIR = Path(
     os.environ.get("VECTORSTORE_DIR", BASE_DIR / "vectorstore")
 ).resolve()
@@ -32,7 +26,8 @@ COLLECTION_NAME = os.environ.get(
     "VECTORSTORE_COLLECTION", "industrial_docs"
 )
 
-_lock = threading.RLock()
+_lock = threading.Lock()  # guards opening the store; never held during network calls
+_write_lock = threading.Lock()  # one indexing job at a time; searches do not wait for it
 _vectorstore: Chroma | None = None
 
 
@@ -117,9 +112,8 @@ def create_vectorstore(chunks):
             "No document chunks were supplied for indexing."
         )
 
-    with _lock:
-        store = _store()
-
+    store = _store()
+    with _write_lock:
         try:
             store.add_documents(
                 documents=chunks,
@@ -131,6 +125,13 @@ def create_vectorstore(chunks):
                 "The documents could not be indexed. "
                 "Check the embedding provider and vector-store data."
             ) from error
+
+
+def delete_document_vectors(user_id, doc_id: str) -> None:
+    """Remove every chunk of one user's document."""
+    store = _store()
+    with _write_lock:
+        store.delete(where={"$and": [{"owner_id": str(user_id)}, {"doc_id": doc_id}]})
 
 
 def get_retriever(user_id):

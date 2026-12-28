@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { fetchCurrentUser, logoutAccount, setCsrfToken as setRequestCsrfToken } from "./api/authApi";
+import { clearProviderKeys } from "./utils/providers";
 
 const AuthContext = createContext(null);
 const LEGACY_WORKSPACE_KEYS = ["api_key", "provider", "forge_chats", "forge_active_chat", "forge_model", "iki_documents"];
@@ -13,24 +14,29 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [, setCsrfToken] = useState(null);
   const [loading, setLoading] = useState(true);
+  const sessionVersion = useRef(0);
 
   const login = useCallback((sessionUser) => {
     if (!sessionUser || typeof sessionUser !== "object") return;
+    sessionVersion.current += 1;
+    setLoading(false);
     const { csrf_token: token, ...publicUser } = sessionUser;
     clearLegacyWorkspaceStorage();
     setUser((previous) => {
       if (previous?.id && previous.id !== publicUser.id) {
-        window.localStorage.removeItem(`iki:${previous.id}:provider-api-key`);
+        clearProviderKeys(previous.id);
       }
       return publicUser;
     });
     setCsrfToken(token || null);
+    setRequestCsrfToken(token || null);
   }, []);
 
   const logout = useCallback(async () => {
+    sessionVersion.current += 1;
     // Unmount account-scoped workspace state before waiting on the network.
     // This also aborts any chat/upload work owned by that workspace.
-    if (user?.id) window.localStorage.removeItem(`iki:${user.id}:provider-api-key`);
+    if (user?.id) clearProviderKeys(user.id);
     clearLegacyWorkspaceStorage();
     setUser(null);
     setCsrfToken(null);
@@ -46,25 +52,26 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let mounted = true;
+    const version = sessionVersion.current;
     const controller = new AbortController();
     fetchCurrentUser(controller.signal)
       .then((sessionUser) => {
-        if (mounted) login(sessionUser);
+        if (mounted && version === sessionVersion.current) login(sessionUser);
       })
       .catch(() => {
         // 401 is the normal guest/expired-session state. The API client keeps the error available
         // to explicit callers, but session restoration should not surface a toast on page load.
-        if (mounted) {
+        if (mounted && version === sessionVersion.current) {
           setUser(null);
           setCsrfToken(null);
         }
       })
-      .finally(() => mounted && setLoading(false));
+      .finally(() => { if (mounted && version === sessionVersion.current) setLoading(false); });
     return () => { mounted = false; controller.abort(); };
   }, [login]);
 
   useEffect(() => {
-    const expired = () => { setUser(null); setCsrfToken(null); setRequestCsrfToken(null); };
+    const expired = () => { sessionVersion.current += 1; setUser(null); setCsrfToken(null); setRequestCsrfToken(null); setLoading(false); };
     window.addEventListener("auth:expired", expired);
     return () => window.removeEventListener("auth:expired", expired);
   }, []);

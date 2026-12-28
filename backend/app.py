@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import secrets
+import uuid
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -13,12 +14,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from src.auth import auth_router, register_auth_error_handlers, require_auth
-from src.documents import list_documents, record_uploads
+from src.auth import auth_router, register_auth_error_handlers, require_auth, require_csrf, trusted_origin
+from src.documents import find_document, list_documents, record_uploads, remove_document
 from src.database import check_database, configure_database, dispose_database, purge_expired_sessions
-from src.ingest import IngestError, load_and_split, max_files, max_upload_bytes, save_upload
-from src.retriever import create_vectorstore, get_retriever
-from src.rag_chain import LLMError, answer_question, describe_sources, supported_providers
+from src.ingest import IngestError, fingerprint, load_and_split, max_files, max_upload_bytes, save_upload
+from src.retriever import KnowledgeBaseEmptyError, create_vectorstore, delete_document_vectors, get_retriever
+from src.rag_chain import LLMError, answer_question, describe_sources, search_query, supported_providers
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -101,9 +102,15 @@ def create_app(test_config: dict | None = None) -> FastAPI:
     if len(config["SESSION_TOKEN_SECRET"] or "") < 32:
         raise RuntimeError("SESSION_TOKEN_SECRET must be at least 32 characters (try: python -c \"import secrets;print(secrets.token_urlsafe(48))\")")
 
+    if production and not config["TRUST_PROXY"]:
+        logging.getLogger("app").warning(
+            "TRUST_PROXY is off. Behind a reverse proxy (Render, Heroku, nginx) set TRUST_PROXY=true, "
+            "otherwise all visitors share one login rate limit."
+        )
+
     app.add_middleware(
         CORSMiddleware, allow_origins=config["CORS_ORIGINS"], allow_credentials=True,
-        allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"],
     )
 
     @app.middleware("http")
@@ -142,8 +149,8 @@ def create_app(test_config: dict | None = None) -> FastAPI:
     def home():
         return {"message": "Industrial Knowledge Intelligence API"}
 
-    @app.post("/upload")
-    def upload_documents(files: list[UploadFile] | None = File(default=None), auth=Depends(require_auth)):
+    @app.post("/upload", dependencies=[Depends(trusted_origin)])
+    def upload_documents(files: list[UploadFile] | None = File(default=None), auth=Depends(require_csrf)):
         _, user = auth
         if not files:
             return _error("No files uploaded", 400)
@@ -151,6 +158,7 @@ def create_app(test_config: dict | None = None) -> FastAPI:
             return _error(f"Too many files. Upload at most {max_files()} at a time.", 400)
 
         all_chunks, accepted, skipped = [], [], []
+        saved_files = []  # (temporary path, permanent path); kept only once indexing succeeds
         for file in files:
             shown_name = Path(file.filename or "").name or "(unnamed file)"
             saved = None
@@ -168,6 +176,7 @@ def create_app(test_config: dict | None = None) -> FastAPI:
                 skipped.append({"file": shown_name, "error": "This file could not be processed."})
             else:
                 all_chunks.extend(chunks)
+                saved_files.append((saved, saved.with_name(chunks[0].metadata["doc_id"] + saved.suffix)))
                 accepted.append({
                     "file": name, "chunks": len(chunks), "doc_id": chunks[0].metadata["doc_id"],
                     "file_type": chunks[0].metadata["file_type"], "size_bytes": saved.stat().st_size,
@@ -183,7 +192,11 @@ def create_app(test_config: dict | None = None) -> FastAPI:
             create_vectorstore(all_chunks)
         except Exception:
             logging.getLogger("app").exception("Vector store update failed")
+            for temporary, _ in saved_files:
+                temporary.unlink(missing_ok=True)
             return _error("The documents were read but could not be indexed. Please try again.", 500)
+        for temporary, permanent in saved_files:
+            os.replace(temporary, permanent)
         record_uploads(accepted, user.id)  # best effort: never blocks or fails the upload
         # "status", "documents" and "chunks" are unchanged; "files" and "skipped" are new extras.
         return {"status": "success", "documents": len(accepted), "chunks": len(all_chunks), "files": accepted, "skipped": skipped}
@@ -193,8 +206,28 @@ def create_app(test_config: dict | None = None) -> FastAPI:
         _, user = auth
         return {"documents": list_documents(user.id)}
 
-    @app.post("/chat")
-    async def chat(request: Request, auth=Depends(require_auth)):
+    @app.delete("/documents/{document_id}", dependencies=[Depends(trusted_origin)])
+    def delete_document(document_id: uuid.UUID, auth=Depends(require_csrf)):
+        _, user = auth
+        document = find_document(user.id, document_id)
+        if document is None:
+            return _error("Document not found.", 404)
+        try:
+            # Vectors go first: if this fails the document stays listed and can be retried.
+            delete_document_vectors(user.id, document.doc_id)
+        except Exception:
+            logging.getLogger("app").exception("Could not delete document vectors")
+            return _error("The document could not be deleted. Please try again.", 503)
+        remove_document(user.id, document_id)
+        folder = app.state.upload_dir / str(user.id)
+        (folder / f"{document.doc_id}.{document.file_type}").unlink(missing_ok=True)
+        older = folder / document.filename  # uploads used to be stored under their original name
+        if older.is_file() and fingerprint(older) == document.doc_id:
+            older.unlink()
+        return {"status": "deleted"}
+
+    @app.post("/chat", dependencies=[Depends(trusted_origin)])
+    async def chat(request: Request, auth=Depends(require_csrf)):
         _, user = auth
         try:
             data = await request.json()
@@ -224,10 +257,12 @@ def create_app(test_config: dict | None = None) -> FastAPI:
 
         def work():
             try:
-                docs = get_retriever(user.id).invoke(question)
+                docs = get_retriever(user.id).invoke(search_query(question, history))
+            except KnowledgeBaseEmptyError as problem:
+                return _error(str(problem), 409)
             except Exception:
                 logging.getLogger("app").exception("Document retrieval failed")
-                return _error("The knowledge base is not ready. Upload documents first.", 503)
+                return _error("Document search is temporarily unavailable. Please try again, or contact the administrator if it continues.", 503)
             try:
                 result = answer_question(question, docs, provider, api_key, history)
             except LLMError as problem:  # safe, user-facing text; never contains the key
@@ -250,4 +285,4 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("app:app", host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+    uvicorn.run("app:app", host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))

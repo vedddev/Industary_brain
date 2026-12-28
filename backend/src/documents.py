@@ -1,7 +1,7 @@
 """Records uploaded documents in the database (best effort).
 
-Uploading must keep working even when the database is down, so every function here swallows
-database errors and just logs them.
+Uploading must keep working even when the database is down, so record_uploads() swallows
+database errors and just logs them. The other functions let them surface as a 503.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import logging
 import uuid
 from typing import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.database import DatabaseUnavailable, session_scope
@@ -38,9 +38,21 @@ def record_uploads(items: Iterable[dict], user_id: uuid.UUID | None = None) -> N
 
 
 def list_documents(user_id: uuid.UUID, limit: int = 100) -> list[dict]:
-    """Documents owned by one user, newest first (for a future GET /documents)."""
+    """Documents owned by one user, newest first."""
     with session_scope() as db:
         rows = db.scalars(
             select(Document).where(Document.user_id == user_id).order_by(Document.created_at.desc()).limit(limit)
         ).all()
         return [row.public_dict() for row in rows]
+
+
+def find_document(user_id: uuid.UUID, document_id: uuid.UUID) -> Document | None:
+    """One document, only if this user owns it."""
+    with session_scope() as db:
+        return db.scalar(select(Document).where(Document.id == document_id, Document.user_id == user_id))
+
+
+def remove_document(user_id: uuid.UUID, document_id: uuid.UUID) -> None:
+    with session_scope() as db:
+        db.execute(delete(Document).where(Document.id == document_id, Document.user_id == user_id))
+

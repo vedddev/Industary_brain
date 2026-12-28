@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-const read = (key, initialValue) => {
+/** Reads a value written by useLocalStorage (values are stored as JSON). */
+export const readStored = (key, initialValue) => {
   try {
     const stored = window.localStorage.getItem(key);
     return stored !== null ? JSON.parse(stored) : initialValue;
@@ -10,10 +11,10 @@ const read = (key, initialValue) => {
 };
 
 export function useLocalStorage(key, initialValue) {
-  const [state, setState] = useState(() => ({ key, value: read(key, initialValue) }));
+  const [state, setState] = useState(() => ({ key, value: readStored(key, initialValue) }));
   // Do not render the prior namespace while React applies a key change.
   const keyChanged = state.key !== key;
-  const value = keyChanged ? read(key, initialValue) : state.value;
+  const value = keyChanged ? readStored(key, initialValue) : state.value;
 
   useEffect(() => {
     if (keyChanged) setState({ key, value });
@@ -29,7 +30,7 @@ export function useLocalStorage(key, initialValue) {
 
   const setValue = useCallback((next) => {
     setState((current) => {
-      const currentValue = current.key === key ? current.value : read(key, initialValue);
+      const currentValue = current.key === key ? current.value : readStored(key, initialValue);
       return { key, value: typeof next === "function" ? next(currentValue) : next };
     });
   }, [key]);

@@ -13,6 +13,8 @@ import {
   TrashIcon,
 } from "@heroicons/react/24/outline";
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { apiKeyStorageKey, DEFAULT_PROVIDER, PROVIDERS, providerStorageKey } from "../utils/providers";
+import { initials } from "../utils/user";
 
 const cx = (...classes) => classes.filter(Boolean).join(" ");
 
@@ -69,10 +71,14 @@ export default function Sidebar({
   mobileOpen,
   onCloseMobile,
   workspaceId,
+  user,
 }) {
   const [query, setQuery] = useState("");
   const [showKey, setShowKey] = useState(false);
-  const [apiKey, setApiKey] = useLocalStorage(`iki:${workspaceId}:provider-api-key`, "");
+  const [provider, setProvider] = useLocalStorage(providerStorageKey(workspaceId), DEFAULT_PROVIDER);
+  const [apiKey, setApiKey] = useLocalStorage(apiKeyStorageKey(workspaceId, provider), "");
+  const providerLabel = PROVIDERS.find(({ id }) => id === provider)?.label;
+  const accountName = user ? user.name || user.email : "Guest workspace";
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -92,7 +98,7 @@ export default function Sidebar({
   };
 
   // The mobile drawer is always shown expanded; only desktop can collapse.
-  const renderContent = (isCollapsed) => (
+  const renderContent = (isCollapsed, idPrefix = "") => (
     <div className="flex h-full min-h-0 flex-col bg-white text-slate-700">
       {/* Brand */}
       <div className={cx("flex h-16 shrink-0 items-center border-b border-slate-200 px-3", isCollapsed ? "justify-center" : "justify-between")}>
@@ -173,19 +179,28 @@ export default function Sidebar({
 
           {/* Provider key */}
           <section className="shrink-0 px-4 pt-6">
+            <SectionLabel htmlFor={`${idPrefix}provider`}>AI provider</SectionLabel>
+            <select
+              id={`${idPrefix}provider`}
+              value={provider}
+              onChange={(e) => setProvider(e.target.value)}
+              className="mb-4 mt-2 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            >
+              {PROVIDERS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
             <div className="flex items-center justify-between">
-              <SectionLabel htmlFor="api-key">Provider key</SectionLabel>
+              <SectionLabel htmlFor={`${idPrefix}api-key`}>Provider key</SectionLabel>
               <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
                 <span className={cx("h-1.5 w-1.5 rounded-full", apiKey ? "bg-emerald-500" : "bg-slate-300")} />
-                {apiKey ? "Connected" : "Not set"}
+                {apiKey ? "Saved" : "Not set"}
               </span>
             </div>
             <div className="relative mt-2">
               <input
-                id="api-key"
+                id={`${idPrefix}api-key`}
                 type={showKey ? "text" : "password"}
                 value={apiKey}
-                placeholder="Groq API key"
+                placeholder={`${providerLabel} API key`}
                 autoComplete="off"
                 spellCheck={false}
                 onChange={handleKeyChange}
@@ -200,7 +215,7 @@ export default function Sidebar({
                 {showKey ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
               </button>
             </div>
-            <p className="mt-1.5 text-[11px] leading-4 text-slate-400">Stored only in this browser.</p>
+            <p className="mt-1.5 text-[11px] leading-4 text-slate-400">Saved in this browser and sent only with your questions.</p>
           </section>
         </>
       )}
@@ -283,7 +298,7 @@ export default function Sidebar({
         <button
           type="button"
           onClick={onOpenProfile}
-          title={isCollapsed ? "Guest workspace" : undefined}
+          title={isCollapsed ? accountName : undefined}
           className={cx(
             "flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-slate-50",
             "focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40",
@@ -291,12 +306,12 @@ export default function Sidebar({
           )}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700">
-            GU
+            {initials(user)}
           </span>
           {!isCollapsed && (
             <span className="min-w-0 leading-tight">
-              <strong className="block truncate text-sm font-medium text-slate-900">Guest workspace</strong>
-              <small className="block text-xs text-slate-500">Local session</small>
+              <strong className="block truncate text-sm font-medium text-slate-900">{accountName}</strong>
+              <small className="block text-xs text-slate-500">{user ? "Signed in" : "Local session"}</small>
             </span>
           )}
         </button>
@@ -335,7 +350,7 @@ export default function Sidebar({
               transition={{ duration: 0.2, ease: "easeOut" }}
               aria-label="Sidebar"
             >
-              {renderContent(false)}
+              {renderContent(false, "mobile-")}
             </motion.aside>
           </>
         )}

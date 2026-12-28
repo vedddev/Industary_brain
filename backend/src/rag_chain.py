@@ -38,7 +38,7 @@ NO_ANSWER = "The uploaded documents do not contain enough information to answer 
 PROVIDERS: dict[str, dict[str, str]] = {
     "groq": {"label": "Groq", "env": "GROQ_MODEL", "default": "openai/gpt-oss-20b"},
     "gemini": {"label": "Google Gemini", "env": "GEMINI_MODEL", "default": "gemini-3.6-flash"},
-    "openai": {"label": "OpenAI", "env": "OPENAI_MODEL", "default": "gpt-4.1-mini"},  # shuts down 2027-01-14
+    "openai": {"label": "OpenAI", "env": "OPENAI_MODEL", "default": "gpt-6-luna"},
     "anthropic": {"label": "Anthropic", "env": "ANTHROPIC_MODEL", "default": "claude-sonnet-5-5"},
 }
 
@@ -240,6 +240,12 @@ def _clean_history(history: Any) -> list[BaseMessage]:
     return [HumanMessage(content=c) if r == "user" else AIMessage(content=c) for r, c in turns]
 
 
+def search_query(question: str, history: Any = None) -> str:
+    """Adds the previous question, so a follow-up such as "what is its limit?" finds the right document."""
+    previous = [m.content for m in _clean_history(history) if isinstance(m, HumanMessage)]
+    return f"{previous[-1]}\n{question}" if previous else question
+
+
 def _text(content: Any) -> str:
     """Providers return a string or a list of content blocks, depending on model and library version."""
     if isinstance(content, str):
@@ -312,7 +318,7 @@ def describe_sources(result: AnswerResult, snippet_chars: int = 300) -> list[dic
         {
             "index": number,
             "file": _source_name(document),
-            "page": (_page(document) or 1),  # same shape as before: always a number
+            "page": _page(document),  # None for formats without pages
             "content": document.page_content[:snippet_chars],
             "cited": number in result.cited,
         }

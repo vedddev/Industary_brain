@@ -4,11 +4,12 @@ import {
   Bars3Icon,
   CheckIcon,
   EnvelopeIcon,
-  LinkIcon,
+  ClipboardIcon,
   PlusIcon,
   ShareIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
+import { initials } from "../utils/user";
 
 const cx = (...classes) => classes.filter(Boolean).join(" ");
 
@@ -31,12 +32,14 @@ function IconButton({ label, onClick, children, danger, className }) {
   );
 }
 
-function ShareMenu({ chatTitle, shareUrl, onShareChat }) {
+const MAX_EMAIL_CHARS = 1500; // mail apps reject very long mailto links
+
+/** Conversations live only in this browser, so sharing sends the text rather than a link. */
+function ShareMenu({ chatTitle, transcript }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const ref = useRef(null);
 
-  const url = shareUrl || (typeof window !== "undefined" ? window.location.href : "");
   const title = chatTitle || "Knowledge workspace";
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -53,38 +56,35 @@ function ShareMenu({ chatTitle, shareUrl, onShareChat }) {
     };
   }, [open]);
 
-  const copyLink = async () => {
+  const copyText = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(transcript);
     } catch {
       // Fallback for browsers/contexts without the Clipboard API.
-      const input = document.createElement("input");
-      input.value = url;
+      const input = document.createElement("textarea");
+      input.value = transcript;
       document.body.appendChild(input);
       input.select();
       document.execCommand("copy");
       document.body.removeChild(input);
     }
     setCopied(true);
-    onShareChat?.({ method: "copy", url });
     setTimeout(() => setCopied(false), 2000);
   };
 
   const nativeShare = async () => {
     try {
-      await navigator.share({ title, text: `${title} — Industrial Intelligence Brain`, url });
-      onShareChat?.({ method: "native", url });
+      await navigator.share({ title, text: transcript });
       setOpen(false);
     } catch {
       /* user cancelled the share sheet */
     }
   };
 
-  const emailLink = () => {
+  const emailText = () => {
     const subject = encodeURIComponent(title);
-    const body = encodeURIComponent(`I'd like to share this conversation with you:\n\n${url}`);
+    const body = encodeURIComponent(transcript.length > MAX_EMAIL_CHARS ? `${transcript.slice(0, MAX_EMAIL_CHARS)}…` : transcript);
     window.location.href = `mailto:?subject=${subject}&body=${body}`;
-    onShareChat?.({ method: "email", url });
     setOpen(false);
   };
 
@@ -96,12 +96,13 @@ function ShareMenu({ chatTitle, shareUrl, onShareChat }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        disabled={!transcript}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Share conversation"
         className={cx(
           "inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition-colors",
-          "hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40",
+          "hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 disabled:opacity-50",
           open && "bg-slate-50"
         )}
       >
@@ -119,22 +120,11 @@ function ShareMenu({ chatTitle, shareUrl, onShareChat }) {
             <p className="mt-0.5 truncate text-xs text-slate-500" title={title}>{title}</p>
           </div>
 
-          <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-            <LinkIcon className="h-4 w-4 shrink-0 text-slate-400" />
-            <input
-              readOnly
-              value={url}
-              onFocus={(e) => e.target.select()}
-              aria-label="Conversation link"
-              className="min-w-0 flex-1 bg-transparent text-xs text-slate-600 focus:outline-none"
-            />
-          </div>
-
-          <button type="button" role="menuitem" onClick={copyLink} className={itemClass}>
-            {copied ? <CheckIcon className="h-4 w-4 text-emerald-600" /> : <LinkIcon className="h-4 w-4 text-slate-400" />}
-            <span className={copied ? "font-medium text-emerald-700" : ""}>{copied ? "Link copied" : "Copy link"}</span>
+          <button type="button" role="menuitem" onClick={copyText} className={itemClass}>
+            {copied ? <CheckIcon className="h-4 w-4 text-emerald-600" /> : <ClipboardIcon className="h-4 w-4 text-slate-400" />}
+            <span className={copied ? "font-medium text-emerald-700" : ""}>{copied ? "Conversation copied" : "Copy conversation"}</span>
           </button>
-          <button type="button" role="menuitem" onClick={emailLink} className={itemClass}>
+          <button type="button" role="menuitem" onClick={emailText} className={itemClass}>
             <EnvelopeIcon className="h-4 w-4 text-slate-400" />
             Share via email
           </button>
@@ -153,11 +143,11 @@ function ShareMenu({ chatTitle, shareUrl, onShareChat }) {
 export default function Header({
   chatTitle,
   serviceStatus,
-  shareUrl,
+  transcript,
+  user,
   onAddDocuments,
   onClearChat,
   onExportChat,
-  onShareChat,
   onOpenSidebar,
   onOpenProfile,
 }) {
@@ -197,7 +187,7 @@ export default function Header({
           Add documents
         </button>
 
-        <ShareMenu chatTitle={chatTitle} shareUrl={shareUrl} onShareChat={onShareChat} />
+        <ShareMenu chatTitle={chatTitle} transcript={transcript} />
 
         <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
 
@@ -214,7 +204,7 @@ export default function Header({
           aria-label="Open profile"
           className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
         >
-          GU
+          {initials(user)}
         </button>
       </div>
     </header>

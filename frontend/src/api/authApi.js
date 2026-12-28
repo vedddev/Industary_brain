@@ -2,9 +2,12 @@
 // Put this at src/api/authApi.js. If other code still imports from "./chatApi", add one line there:
 //     export * from "./authApi";
 
-// In development this is Vite's same-origin proxy. Deployments can still set
-// VITE_API_URL when the frontend and API are intentionally hosted together.
-const API_URL = (import.meta.env?.VITE_API_URL ?? "/api").replace(/\/$/, "");
+// A localhost page must use Vite's proxy for the loopback API: localhost and
+// 127.0.0.1 are different cookie sites even when credentials are included.
+const configuredUrl = (import.meta.env?.VITE_API_URL ?? "/api").replace(/\/$/, "");
+export const API_URL = import.meta.env.DEV && window.location.hostname === "localhost"
+  && /^http:\/\/(?:localhost|127\.0\.0\.1):8000$/.test(configuredUrl)
+  ? "/api" : configuredUrl;
 
 let csrfToken = null;
 export const setCsrfToken = (token) => { csrfToken = token || null; };
@@ -60,9 +63,9 @@ export const loginAccount = (email, password) =>
 /** Returns the signed-in user, or null when there is no valid session. */
 export const fetchCurrentUser = async (signal) => {
   try {
-    return remember(await apiRequest("/auth/me", { signal }));
+    return await apiRequest("/auth/me", { signal });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) { setCsrfToken(null); return null; }
+    if (error instanceof ApiError && error.status === 401) return null;
     throw error;
   }
 };

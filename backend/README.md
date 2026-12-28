@@ -1,32 +1,47 @@
-# Backend authentication setup
+# Backend
 
-Authentication uses PostgreSQL through SQLAlchemy, Argon2id password hashes, and opaque server-side sessions stored in `auth_sessions`. Set `DATABASE_URL` before running the API; startup creates the additive `users` and `auth_sessions` tables. There was no migration framework in this project, so this is an additive schema initializer and never drops tables.
-
-Copy `.env.example` to `.env`, replace the database URL, then install and run:
+FastAPI service for accounts, document ingestion, search and question answering.
 
 ```powershell
 python -m pip install -r requirements.txt
-python app.py
+python app.py        # http://localhost:8000, or set PORT
+python -m pytest
 ```
 
-For production, set `APP_ENV=production`, a PostgreSQL `DATABASE_URL`, a long random `SESSION_TOKEN_SECRET`, and `FRONTEND_ORIGIN` to the exact deployed frontend origin. Use `SESSION_COOKIE_SAMESITE=None` only for cross-site frontend/backend deployments; production then requires HTTPS and sets the cookie `Secure` and `HttpOnly`. Browser clients must send credentialed requests and pass the `csrf_token` returned by registration or login in `X-CSRF-Token` for `POST /auth/logout`.
+## Settings
 
-```text
-POST /auth/register  {"email":"user@example.com","password":"StrongPassword123!"}
-POST /auth/login     {"email":"user@example.com","password":"StrongPassword123!"}
-GET  /auth/me
-POST /auth/logout    X-CSRF-Token: <csrf token>
-```
+Set these in `backend/.env`; `.env.example` is a template.
 
-Example requests (the browser retains the `iki_session` cookie):
+| Variable | Purpose |
+| --- | --- |
+| `GOOGLE_API_KEY` | Required. Embeds documents and questions for search |
+| `DATABASE_URL` | PostgreSQL URL. Required in production; development falls back to SQLite |
+| `SESSION_TOKEN_SECRET` | At least 32 random characters. Required in production; if unset in development, users are signed out on each restart |
+| `FRONTEND_ORIGIN` | Exact frontend origin. Required in production |
+| `APP_ENV` | Set to `production` for secure cookies, origin checks and no API docs |
+| `SESSION_COOKIE_SAMESITE` | `Lax` by default. Use `None` when frontend and backend are on different sites, such as Vercel and Render |
+| `TRUST_PROXY` | Set to `true` behind a reverse proxy, otherwise all visitors share one login rate limit |
+| `MAX_UPLOAD_MB`, `MAX_FILES` | Upload limits (25 and 10) |
+| `GROQ_MODEL`, `GEMINI_MODEL`, `OPENAI_MODEL`, `ANTHROPIC_MODEL` | Override the default answer models |
 
-```powershell
-curl.exe -i -c cookies.txt -H "Content-Type: application/json" -d '{"email":"user@example.com","password":"StrongPassword123!"}' http://localhost:5000/auth/register
-curl.exe -i -c cookies.txt -H "Content-Type: application/json" -d '{"email":"user@example.com","password":"StrongPassword123!"}' http://localhost:5000/auth/login
-curl.exe -i -b cookies.txt http://localhost:5000/auth/me
-curl.exe -i -b cookies.txt -H "X-CSRF-Token: <csrf_token_from_login_or_register>" -X POST http://localhost:5000/auth/logout
-```
+`uploads/` and `vectorstore/` must be on persistent storage in production.
 
-Passwords must be 12–128 characters and contain upper-case, lower-case, number, and symbol characters. Registration and login establish a seven-day session by default and return the public user record plus a CSRF token; password hashes are never returned.
+## API
 
-`/upload` and `/chat` deliberately remain public during this phase. Existing uploaded PDFs live on disk and the existing Chroma collection is global, with no ownership records to migrate safely. A future document-isolation rollout needs a `documents` ownership table, per-user Chroma metadata/collections, migration/backfill policy for legacy data, and authenticated ownership checks before these endpoints can be protected.
+All routes except `/`, `/health`, registration and login need the session cookie. Every `POST` and `DELETE` made with a session also needs the `csrf_token` returned by register, login or `/auth/me`, sent as `X-CSRF-Token`.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /auth/register`, `POST /auth/login` | JSON `email` and `password` |
+| `GET /auth/me`, `GET /auth/sessions` | Current user; active sessions |
+| `POST /auth/logout`, `POST /auth/logout-all` | End this session, or all of them |
+| `POST /auth/change-password` | JSON `current_password` and `new_password` |
+| `POST /upload` | Multipart `files` |
+| `GET /documents` | The user's documents |
+| `DELETE /documents/{id}` | Delete a document, its search data and its file |
+| `POST /chat` | JSON `question`, `provider`, `api_key` and optional `history` |
+| `GET /health` | Service and database status |
+
+Passwords are 12–128 characters with upper-case, lower-case, number and symbol characters.
+
+New tables and nullable columns are added at startup. Any other schema change needs a migration tool such as Alembic.

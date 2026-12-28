@@ -11,20 +11,13 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../AuthContext";
+import { initials } from "../utils/user";
 
 const GUEST = {
   name: "Guest User",
   email: "Sign in to save your conversations",
   plan: "Guest",
 };
-
-const initials = (name = "") =>
-  name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join("") || "GU";
 
 // "free" -> "Free plan", "pro" -> "Pro plan"; leaves already-formatted labels alone.
 const planLabel = (plan) => {
@@ -145,7 +138,7 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
               {/* Avatar + identity */}
               <div className="-mt-9 flex flex-col items-center text-center">
                 <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-slate-800 text-xl font-semibold text-white ring-4 ring-white">
-                  {isAuthenticated ? initials(profile.name) : <UserIcon className="h-8 w-8" />}
+                  {isAuthenticated ? initials(user) : <UserIcon className="h-8 w-8" />}
                 </div>
                 <h2 id="profile-title" className="mt-3 text-lg font-semibold tracking-tight text-slate-900">
                   {profile.name}

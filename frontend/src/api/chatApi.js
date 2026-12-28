@@ -1,26 +1,37 @@
 import axios from "axios";
+import { API_URL, getCsrfToken } from "./authApi";
 
 const api = axios.create({
   // Match authApi: use Vite's same-origin /api proxy locally so the HTTP-only
   // SameSite=Lax session cookie belongs to localhost rather than 127.0.0.1.
-  baseURL: import.meta.env.VITE_API_URL || "/api",
+  baseURL: API_URL,
   withCredentials: true,
+});
+
+api.interceptors.request.use((config) => {
+  const token = getCsrfToken();
+  if (token && config.method !== "get") config.headers.set("X-CSRF-Token", token);
+  return config;
 });
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 401) window.dispatchEvent(new Event("auth:expired"));
+    // /chat can also return 401 for an invalid provider API key. Only the
+    // backend's session-auth response means the browser session expired.
+    if (error?.response?.status === 401 && error.response.data?.error === "Authentication required.") {
+      window.dispatchEvent(new Event("auth:expired"));
+    }
     return Promise.reject(error);
   },
 );
 
-export async function sendChatMessage(question, { provider = "groq", apiKey = "", signal } = {}) {
-
+export async function sendChatMessage(question, { provider = "groq", apiKey = "", history = [], signal } = {}) {
   const response = await api.post("/chat", {
     question,
     provider,
     api_key: apiKey,
+    history,
   }, { signal });
 
   return response.data;
@@ -51,6 +62,10 @@ export async function getServiceHealth() {
 export async function listDocuments({ signal } = {}) {
   const response = await api.get("/documents", { signal });
   return response.data;
+}
+
+export async function deleteDocument(id) {
+  await api.delete(`/documents/${id}`);
 }
 
 export default api;

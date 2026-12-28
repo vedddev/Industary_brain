@@ -68,6 +68,7 @@ def test_login_me_logout_and_invalid_credentials(client):
         success = anonymous.post("/auth/login", json={"email": EMAIL, "password": PASSWORD})
         assert success.status_code == 200
         assert anonymous.get("/auth/me").json()["email"] == "engineer@example.com"
+        assert anonymous.get("/documents").json() == {"documents": []}
         csrf = success.json()["csrf_token"]
         assert anonymous.post("/auth/logout", headers={"X-CSRF-Token": csrf}).status_code == 200
         assert anonymous.get("/auth/me").status_code == 401

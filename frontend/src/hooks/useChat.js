@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { useLocalStorage } from "./useLocalStorage";
+import { readStored, useLocalStorage } from "./useLocalStorage";
 import { getApiError, sendChatMessage } from "../api/chatApi";
+import { apiKeyStorageKey, DEFAULT_PROVIDER, providerStorageKey } from "../utils/providers";
 
 const createId = () => `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 
 function makeChat(title = "New Chat") {
   return { id: createId(), title, createdAt: new Date().toISOString(), messages: [] };
+}
+
+const HISTORY_TURNS = 6;
+
+/** Completed question/answer pairs only: failed or interrupted turns would mislead the model. */
+function toHistory(messages) {
+  const turns = [];
+  messages.forEach((message, index) => {
+    const question = messages[index - 1];
+    if (message.role === "assistant" && message.status === "done" && question?.role === "user") {
+      turns.push([{ role: "user", content: question.content }, { role: "assistant", content: message.content }]);
+    }
+  });
+  return turns.slice(-HISTORY_TURNS).flat();
 }
 
 export function useChat(workspaceId) {
@@ -18,10 +33,21 @@ export function useChat(workspaceId) {
   const requestRef = useRef(null);
   const activeRef = useRef(true);
 
-  useEffect(() => () => {
-    activeRef.current = false;
-    requestRef.current?.abort();
+  useEffect(() => {
+    activeRef.current = true; // StrictMode runs the cleanup once before the real mount
+    return () => {
+      activeRef.current = false;
+      requestRef.current?.abort();
+    };
   }, []);
+
+  // No request survives a page load, so an answer still marked "typing" was interrupted.
+  useEffect(() => {
+    setChats((prev) => prev.map((chat) => chat.messages.some((message) => message.status === "typing")
+      ? { ...chat, messages: chat.messages.map((message) => message.status === "typing"
+        ? { ...message, content: "This answer was interrupted. Please ask again.", status: "error" } : message) }
+      : chat));
+  }, [setChats]);
 
   const activeChat = chats.find((chat) => chat.id === activeChatId) || null;
 
@@ -40,12 +66,13 @@ export function useChat(workspaceId) {
     setChats((prev) => prev.map((chat) => chat.id === chatId ? { ...chat, messages: updater(chat.messages) } : chat));
   }, [setChats]);
 
-  const sendMessage = useCallback(async (text) => {
+  const sendMessage = useCallback(async (text, { replaceFrom } = {}) => {
     if (!text?.trim() || isLoading) return;
     let chatId = activeChatId;
     if (!chatId) chatId = startNewChat();
 
-    updateMessages(chatId, (messages) => [...messages, { id: createId(), role: "user", content: text.trim() }]);
+    const earlier = (activeChat?.messages || []).slice(0, replaceFrom);
+    updateMessages(chatId, (messages) => [...messages.slice(0, replaceFrom), { id: createId(), role: "user", content: text.trim() }]);
     setChats((prev) => prev.map((chat) => chat.id === chatId && chat.title === "New Chat"
       ? { ...chat, title: text.trim().substring(0, 40) } : chat));
 
@@ -55,14 +82,16 @@ export function useChat(workspaceId) {
     requestRef.current = controller;
     setIsLoading(true);
     try {
+      const provider = readStored(providerStorageKey(workspaceId), DEFAULT_PROVIDER);
       const data = await sendChatMessage(text, {
-        provider: localStorage.getItem(key("provider")) || "groq",
-        apiKey: localStorage.getItem(key("provider-api-key")) || "",
+        provider,
+        apiKey: readStored(apiKeyStorageKey(workspaceId, provider), "").trim(),
+        history: toHistory(earlier),
         signal: controller.signal,
       });
       if (!activeRef.current || requestRef.current !== controller) return;
       updateMessages(chatId, (messages) => messages.map((message) => message.id === assistantId
-        ? { ...message, content: data.answer, status: "done", sources: data.sources || [] } : message));
+        ? { ...message, content: data.answer, status: "done", sources: data.sources || [], grounded: data.grounded } : message));
     } catch (err) {
       if (err?.name === "CanceledError" || err?.name === "AbortError" || !activeRef.current) return;
       const errorMessage = getApiError(err, "Failed to contact the knowledge service.");
@@ -75,9 +104,13 @@ export function useChat(workspaceId) {
         setIsLoading(false);
       }
     }
-  }, [activeChatId, isLoading, key, setChats, startNewChat, updateMessages]);
+  }, [activeChat, activeChatId, isLoading, workspaceId, setChats, startNewChat, updateMessages]);
 
-  const regenerateLast = async () => { toast("Regenerate coming soon."); };
+  const regenerateLast = async () => {
+    const messages = activeChat?.messages || [];
+    const index = messages.findLastIndex((message) => message.role === "user");
+    if (index >= 0) await sendMessage(messages[index].content, { replaceFrom: index });
+  };
   const reactToMessage = (messageId, reaction) => {
     if (activeChat) updateMessages(activeChat.id, (messages) => messages.map((message) => message.id === messageId ? { ...message, reaction } : message));
   };

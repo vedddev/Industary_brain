@@ -8,12 +8,13 @@ import UserProfile from "./components/UserProfile";
 import { useAuth } from "./AuthContext";
 import { useChat } from "./hooks/useChat";
 import { useLocalStorage } from "./hooks/useLocalStorage";
-import { getApiError, getServiceHealth, listDocuments, uploadDocuments } from "./api/chatApi";
-import { exportChatAsPdf } from "./utils/exportChat";
+import { deleteDocument, getApiError, getServiceHealth, listDocuments, uploadDocuments } from "./api/chatApi";
+import { chatTranscript } from "./utils/transcript";
+import { isSupportedUpload, uploadSummary } from "./utils/uploads";
 import AuthPage from "./components/AuthPage";
 
 function Workspace({ workspaceId, user, navigate }) {
-  const { chats, activeChat, activeChatId, setActiveChatId, isLoading, startNewChat, sendMessage, regenerateLast, reactToMessage, deleteChatById, clearActiveChat } = useChat(workspaceId);
+  const { chats, activeChat, activeChatId, setActiveChatId, isLoading, startNewChat, sendMessage, regenerateLast, deleteChatById, clearActiveChat } = useChat(workspaceId);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage("forge_sidebar_collapsed", false);
   const [documents, setDocuments] = useLocalStorage(`iki:${workspaceId}:documents`, []);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -46,7 +47,7 @@ function Workspace({ workspaceId, user, navigate }) {
 
   const handleUpload = async (files) => {
     if (!user?.id) { toast.error("Sign in to upload documents."); navigate("/login"); return; }
-    if (files.some((file) => !file.name.toLowerCase().endsWith(".pdf"))) { toast.error("Only PDF files can be uploaded."); return; }
+    if (files.some((file) => !isSupportedUpload(file))) { toast.error("Only PDF, DOCX, TXT, MD and CSV files can be uploaded."); return; }
     const controller = new AbortController();
     uploadRequest.current = controller;
     setIsUploading(true);
@@ -57,7 +58,9 @@ function Workspace({ workspaceId, user, navigate }) {
       const current = await listDocuments({ signal: controller.signal });
       if (uploadRequest.current !== controller) return;
       setDocuments(Array.isArray(current?.documents) ? current.documents : []);
-      toast.success(`${result.documents || files.length} document${files.length === 1 ? "" : "s"} added to the knowledge workspace.`);
+      const summary = uploadSummary(result);
+      toast.success(summary.added);
+      summary.failed.forEach((message) => toast.error(message, { duration: 8000 }));
     } catch (error) {
       if (error?.name !== "CanceledError" && error?.name !== "AbortError") toast.error(getApiError(error, "Upload failed. Please try again."));
     } finally {
@@ -68,10 +71,31 @@ function Workspace({ workspaceId, user, navigate }) {
     }
   };
 
+  const handleDeleteDocument = async (doc) => {
+    if (!window.confirm(`Delete "${doc.name}"? It will no longer be used to answer questions.`)) return;
+    try {
+      await deleteDocument(doc.id);
+      setDocuments((current) => current.filter((item) => item.id !== doc.id));
+      toast.success("Document deleted.");
+    } catch (error) {
+      toast.error(getApiError(error, "The document could not be deleted."));
+    }
+  };
+
+  const handleExport = async () => {
+    if (!activeChat?.messages.length) { toast.error("There is no conversation to export yet."); return; }
+    try {
+      const { exportChatAsPdf } = await import("./utils/exportChat"); // the PDF library is large: load it on demand
+      exportChatAsPdf(activeChat);
+    } catch {
+      toast.error("The conversation could not be exported.");
+    }
+  };
+
   return <div className="flex h-dvh overflow-hidden bg-[var(--color-background)] text-[var(--color-text)]">
-    <Sidebar chats={chats} documents={documents} activeChatId={activeChatId} onSelectChat={(id) => { setActiveChatId(id); setMobileSidebarOpen(false); }} onNewChat={() => { startNewChat(); setMobileSidebarOpen(false); }} onDeleteChat={deleteChatById} onOpenProfile={() => setProfileOpen(true)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} mobileOpen={mobileSidebarOpen} onCloseMobile={() => setMobileSidebarOpen(false)} workspaceId={workspaceId} />
-    <div className="flex min-w-0 flex-1 flex-col"><Header chatTitle={activeChat?.title} serviceStatus={serviceStatus} onAddDocuments={() => document.getElementById("workspace-upload")?.click()} onClearChat={clearActiveChat} onExportChat={() => exportChatAsPdf(activeChat)} onOpenSidebar={() => setMobileSidebarOpen(true)} onOpenProfile={() => setProfileOpen(true)} />
-      <main className="min-h-0 flex-1 overflow-y-auto"><ChatWindow messages={activeChat?.messages || []} documents={documents} onSelectSuggestion={sendMessage} onRegenerate={regenerateLast} onReact={reactToMessage} isLoading={isLoading} onUpload={handleUpload} isUploading={isUploading} hasDocuments={documents.length > 0} /></main>
+    <Sidebar chats={chats} documents={documents} activeChatId={activeChatId} onSelectChat={(id) => { setActiveChatId(id); setMobileSidebarOpen(false); }} onNewChat={() => { startNewChat(); setMobileSidebarOpen(false); }} onDeleteChat={deleteChatById} onOpenProfile={() => setProfileOpen(true)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} mobileOpen={mobileSidebarOpen} onCloseMobile={() => setMobileSidebarOpen(false)} workspaceId={workspaceId} user={user} />
+    <div className="flex min-w-0 flex-1 flex-col"><Header chatTitle={activeChat?.title} user={user} transcript={chatTranscript(activeChat)} serviceStatus={serviceStatus} onAddDocuments={() => document.getElementById("workspace-upload")?.click()} onClearChat={clearActiveChat} onExportChat={handleExport} onOpenSidebar={() => setMobileSidebarOpen(true)} onOpenProfile={() => setProfileOpen(true)} />
+      <main className="min-h-0 flex-1 overflow-y-auto"><ChatWindow messages={activeChat?.messages || []} documents={documents} onSelectSuggestion={sendMessage} onRegenerate={regenerateLast} isLoading={isLoading} onUpload={handleUpload} isUploading={isUploading} onDeleteDocument={handleDeleteDocument} /></main>
       <ChatInput onSend={sendMessage} isLoading={isLoading} onUpload={handleUpload} isUploading={isUploading} />
     </div>
     <UserProfile open={profileOpen} onClose={() => setProfileOpen(false)} onSignIn={() => navigate("/login")} onSignOut={() => navigate("/login")} />
@@ -90,7 +114,11 @@ export default function App() {
     if (window.location.pathname !== to) window.history.pushState({}, "", to);
     setPath(to);
   };
-  if (path === "/login" || path === "/register") return <AuthPage key={path} mode={path.slice(1)} onNavigate={navigate} />;
+  const onAuthPage = path === "/login" || path === "/register";
+  useEffect(() => {
+    if (user && onAuthPage) { window.history.replaceState({}, "", "/"); setPath("/"); }
+  }, [user, onAuthPage]);
+  if (onAuthPage && !user) return <AuthPage key={path} mode={path.slice(1)} onNavigate={navigate} />;
   // Auth restoration finishes before a user's protected document list is requested.
   if (loading) return null;
   const workspaceId = user?.id || "guest";

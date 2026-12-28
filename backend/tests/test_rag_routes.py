@@ -46,7 +46,7 @@ def test_chat_requires_auth_and_retrieves_for_the_session_owner(tmp_path, monkey
     with TestClient(make_client(tmp_path)) as client:
         assert client.post("/chat", json={"question": "What is tensile strength?", "provider": "groq", "api_key": "test-key"}).status_code == 401
         user = register(client, "owner@example.com")
-        response = client.post("/chat", json={"question": "What is tensile strength?", "provider": "groq", "api_key": "test-key"})
+        response = client.post("/chat", headers={"X-CSRF-Token": user["csrf_token"]}, json={"question": "What is tensile strength?", "provider": "groq", "api_key": "test-key"})
     dispose_database()
     assert response.status_code == 200
     assert response.json()["answer"] == "Grounded answer [1]"
@@ -59,7 +59,7 @@ def test_upload_and_document_list_are_isolated_by_authenticated_owner(tmp_path, 
     with TestClient(make_client(tmp_path)) as client:
         assert client.get("/documents").status_code == 401
         user_a = register(client, "owner-a@example.com")
-        upload = client.post("/upload", files={"files": ("notes.txt", b"Tensile strength is measured during a tensile test. " * 4, "text/plain")})
+        upload = client.post("/upload", headers={"X-CSRF-Token": user_a["csrf_token"]}, files={"files": ("notes.txt", b"Tensile strength is measured during a tensile test. " * 4, "text/plain")})
         a_documents = client.get("/documents")
         csrf = client.get("/auth/me").json()["csrf_token"]
         assert client.post("/auth/logout", headers={"X-CSRF-Token": csrf}).status_code == 200

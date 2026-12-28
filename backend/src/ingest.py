@@ -67,7 +67,8 @@ def safe_filename(name: str | None) -> str:
 
 def save_upload(upload, dest_dir: Path, max_bytes: int | None = None) -> tuple[Path, str]:
     """Streams a FastAPI UploadFile to disk with type and size checks.
-    Returns (saved_path, clean_name). Nothing is left behind if a check fails."""
+    Returns (saved_path, clean_name). The path is unique, so an earlier upload with the same name is
+    never overwritten. Nothing is left behind if a check fails."""
     max_bytes = max_bytes or max_upload_bytes()
     name = safe_filename(upload.filename)
     extension = os.path.splitext(name)[1]
@@ -89,7 +90,7 @@ def save_upload(upload, dest_dir: Path, max_bytes: int | None = None) -> tuple[P
                 out.write(block)
         if written == 0:
             raise IngestError(f"“{name}” is empty.")
-        final = dest_dir / name
+        final = dest_dir / f"{uuid.uuid4().hex}{extension}"
         os.replace(partial, final)
         return final, name
     finally:
@@ -168,7 +169,7 @@ _LOADERS = {
 }
 
 
-def _fingerprint(path: Path) -> str:
+def fingerprint(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
@@ -199,7 +200,7 @@ def load_and_split(path: str | Path, display_name: str | None = None) -> list[Do
     if not documents:
         raise IngestError("No readable text was found. Scanned or image-only documents need OCR first.")
 
-    name, doc_id = display_name or path.name, _fingerprint(path)
+    name, doc_id = display_name or path.name, fingerprint(path)
     for document in documents:
         document.metadata.update(source=name, file_type=extension.lstrip("."), doc_id=doc_id)
 
