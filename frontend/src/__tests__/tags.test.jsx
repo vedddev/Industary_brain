@@ -2,9 +2,9 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ScopePicker from "../components/ScopePicker";
-import SuggestionCards from "../components/SuggestionCards";
+import Suggestions from "../components/Suggestions";
 import TagDialog from "../components/TagDialog";
-import WorkspaceHome from "../components/WorkspaceHome";
+import DocumentsPage from "../components/DocumentsPage";
 import { NO_TAGS, pruneTags, tagsInUse } from "../utils/tags";
 
 beforeEach(() => {
@@ -38,9 +38,12 @@ test("choosing tags narrows the documents searched, and Clear resets it", () => 
   expect(screen.getByRole("button", { name: "Search in: all documents" })).toBeTruthy();
 });
 
-test("the filter is hidden until something is tagged, and forgets tags that are gone", () => {
-  const { container } = render(<Picker documents={[docs[2]]} />);
+test("without tags the menu explains how to use it, and it forgets tags that are gone", () => {
+  const { container, rerender } = render(<Picker documents={[]} />);
   expect(container.innerHTML).toBe("");
+  rerender(<Picker documents={[docs[2]]} />);
+  press("Search in: all documents");
+  expect(screen.getByText(/Tag your documents/)).toBeTruthy();
   expect(pruneTags({ ...NO_TAGS, machine: ["F-7", "P-101"] }, tagsInUse([docs[0]]))).toEqual({ ...NO_TAGS, machine: ["P-101"] });
 });
 
@@ -61,10 +64,10 @@ test("tags are typed or picked, and a refused save keeps the dialog open", async
 
 test("samples are labelled, and loading them is offered only while there are none", () => {
   const props = { status: "ready", onLoadSamples: vi.fn() };
-  const { rerender } = render(<WorkspaceHome documents={[docs[0]]} {...props} />);
+  const { rerender } = render(<DocumentsPage documents={[docs[0]]} {...props} />);
   press("Load sample documents");
   expect(props.onLoadSamples).toHaveBeenCalled();
-  rerender(<WorkspaceHome documents={docs} {...props} />);
+  rerender(<DocumentsPage documents={docs} {...props} />);
   expect(screen.getAllByText("Sample, not real")).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Load sample documents" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Search documents"), { target: { value: "f-7" } });
@@ -73,7 +76,7 @@ test("samples are labelled, and loading them is offered only while there are non
 
 test("suggestions are the industrial questions", () => {
   const onSelect = vi.fn();
-  render(<SuggestionCards onSelect={onSelect} />);
+  render(<Suggestions onSelect={onSelect} />);
   for (const text of ["Find the torque spec for this pump", "List the lockout steps", "What caused past failures of this machine?"]) press(text);
   expect(onSelect).toHaveBeenCalledTimes(3);
 });

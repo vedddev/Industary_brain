@@ -7,7 +7,7 @@ const FLOOR = -2.45;
 const ANSWER_HEIGHT = -1.5;
 const INK = "#17382c";
 const MARK = "#ffc61a";
-const FONT = "Barlow, 'Segoe UI', sans-serif";
+const FONT = "'Schibsted Grotesk', 'Segoe UI', sans-serif";
 
 // The file types the app accepts; keep in step with UPLOAD_EXTENSIONS in utils/uploads.js.
 const TYPES = [
@@ -100,7 +100,7 @@ function buildShelves() {
   const width = 3.7;
   const levels = 6;
   const rise = 1.12;
-  const quiet = ["#2f7d63", "#3f9175", "#256b54", "#6fae97", "#1d5a46", "#8dbfab"];
+  const quiet = ["#2f7553", "#418a66", "#256347", "#74ab8e", "#1f5a43", "#93c0a7"];
   for (let unit = -4; unit <= 4; unit += 1) {
     const angle = unit * 0.37;
     const turn = new Quaternion().setFromAxisAngle(up, -angle);
@@ -109,9 +109,9 @@ function buildShelves() {
       point.add(new Vector3(Math.sin(angle) * 10.8, FLOOR, -Math.cos(angle) * 10.8 + 1.2));
       list.push({ at: point, turn, size: new Vector3(...size), color });
     };
-    for (const side of [-1, 1]) put(frame, (side * width) / 2, 3.45, 0, [0.1, 6.9, 0.9], "#1b6149");
-    put(frame, 0, 3.45, -0.43, [width, 6.9, 0.04], "#0d4534");
-    for (let level = 0; level <= levels; level += 1) put(frame, 0, 0.1 + level * rise, 0, [width, 0.08, 0.9], "#1b6149");
+    for (const side of [-1, 1]) put(frame, (side * width) / 2, 3.45, 0, [0.1, 6.9, 0.9], "#1f5a43");
+    put(frame, 0, 3.45, -0.43, [width, 6.9, 0.04], "#0f3d2c");
+    for (let level = 0; level <= levels; level += 1) put(frame, 0, 0.1 + level * rise, 0, [width, 0.08, 0.9], "#1f5a43");
     for (let level = 0; level < levels; level += 1) {
       let x = -width / 2 + 0.12;
       while (x < width / 2 - 0.34) {
@@ -134,7 +134,7 @@ function buildShelves() {
       const turn = new Quaternion().setFromEuler(new Euler(0, 0.3 * x + (random() - 0.5) * 0.35, 0));
       files.push({
         at: new Vector3(x + (random() - 0.5) * 0.08, FLOOR + 0.045 + i * 0.09, z), turn, size: new Vector3(0.95, 0.075, 1.25),
-        color: i % 6 === 4 ? "#ffb800" : i % 5 === 2 ? "#3f9175" : "#eef4f1",
+        color: i % 6 === 4 ? "#ffb800" : i % 5 === 2 ? "#418a66" : "#eef4f1",
       });
     }
   }
@@ -187,7 +187,7 @@ export function buildLibrary(centre) {
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  flat(new PlaneGeometry(140, 140), new MeshStandardMaterial({ color: "#1b7258", roughness: 0.62, metalness: 0.1 }), 0);
+  flat(new PlaneGeometry(140, 140), new MeshStandardMaterial({ color: "#1f5a43", roughness: 0.62, metalness: 0.1 }), 0);
   flat(new RingGeometry(3.05, 3.17, 96), yellow, 0.012);
   const solid = (geometry, material) => {
     const mesh = new Mesh(geometry, material);

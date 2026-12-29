@@ -23,3 +23,5 @@ export function filterDocuments(documents, { query, type }) {
   const wanted = query.trim().toLowerCase();
   return documents.filter((doc) => (!type || typeLabel(doc) === type) && [doc.name, ...tagNames(doc.tags)].some((text) => text.toLowerCase().includes(wanted)));
 }
+
+export const newestFirst = (documents) => [...documents].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));

@@ -1,14 +1,18 @@
-/* The app's colours. Every main button uses --color-primary; text colours reach 4.5:1 on white and on the page. */
+/* The app's colours, defined once. Text colours reach 4.5:1 on white and on the page background. */
 :root {
-  --color-background: #F5F3ED;
+  --color-header: #0F3D2C;
+  --color-nav-active: #1F5A43;
+  --color-background: #F1F5F2;
   --color-surface: #FFFFFF;
-  --color-text: #1C2924;
-  --color-muted: #56635C;
-  --color-primary: #047857;
-  --color-primary-hover: #065F46;
-  --color-green-soft: #E6F2EC;
-  --color-copper: #8F4E28;
-  --color-warning: #F6E9DD;
-  --color-border: #DFE2D8;
-  --color-border-strong: #7F8C85;
+  --color-text: #14211B;
+  --color-muted: #52645B;
+  --color-primary: #137347;
+  --color-primary-hover: #0F5C3F; /* also links */
+  --color-accent: #B9E4C9; /* with --color-header as its text colour */
+  --color-green-soft: #E3F3E9;
+  --color-progress: #8A5200;
+  --color-warning: #FBF1DF;
+  --color-warning-border: #EBD9B4;
+  --color-border: #E6ECE8;
+  --color-border-strong: #7F8C85; /* outlines of fields, which need 3:1 */
 }

@@ -44,13 +44,15 @@ export async function testProviderKey(provider, apiKey, { signal } = {}) {
   return response.data;
 }
 
-export async function uploadDocuments(files, { signal } = {}) {
+/** `onProgress` receives how much has been sent, from 0 to 1. After 1 the server still has to read the files. */
+export async function uploadDocuments(files, { signal, onProgress } = {}) {
   const formData = new FormData();
   files.forEach((file) => formData.append("files", file));
 
   const response = await api.post("/upload", formData, {
     headers: { "Content-Type": "multipart/form-data" },
     signal,
+    onUploadProgress: ({ loaded, total }) => { if (total) onProgress?.(loaded / total); },
   });
 
   return response.data;
@@ -58,7 +60,9 @@ export async function uploadDocuments(files, { signal } = {}) {
 
 export function getApiError(error, fallback) {
   const message = error?.response?.data?.error || error?.response?.data?.message;
-  return message || error?.message || fallback;
+  if (message) return message;
+  if (error?.isAxiosError) return error.response ? fallback : "We can't reach the server. Check your connection and try again.";
+  return error?.message || fallback;
 }
 
 export async function getServiceHealth() {

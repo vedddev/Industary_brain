@@ -13,7 +13,7 @@ const LOGO_HEIGHT = 0.4;
 const HALF_HEIGHT = 2.55;
 const ARRIVAL_SECONDS = 2.2;
 const SLOW_FRAME = 1 / 50; // seconds; slower than this on average and the picture is drawn less sharply
-const AIR = "#0b5a45";
+const AIR = "#0F3D2C"; // --color-header
 
 /** A figure eight whose two strands pass in front of and behind each other at the crossing. */
 class InfinityCurve extends Curve {

@@ -24,16 +24,16 @@ const found = (text, passage) => findPassage(text, passage).map(([start, end]) =
 test("a citation opens its document at the page and passage", () => {
   const open = vi.fn();
   answer({}, open);
-  fireEvent.click(screen.getByRole("button", { name: "Source 1: pump.pdf · page 2" }));
-  fireEvent.click(screen.getByRole("button", { name: /^\[1\] pump\.pdf · page 2/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Source 1: pump.pdf, page 2" }));
+  fireEvent.click(screen.getByRole("button", { name: /^1\s*pump\.pdf\s*Page 2/ }));
   expect(open.mock.calls).toEqual(Array(2).fill([{ doc: documents[0], page: 2, passage: "Torque is 45 Nm" }]));
 });
 
 test("unknown numbers, code, uncited matches and deleted documents are not offered as links", () => {
   answer();
-  expect(screen.getAllByRole("button", { name: /Source|\[/ })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: /Source|Page/ })).toHaveLength(2);
   expect(screen.getByText(/Not a source \[9\]/)).toBeTruthy();
-  expect(screen.queryByText(/page 9/)).toBeNull();
+  expect(screen.queryByText(/page 9/i)).toBeNull();
   expect(screen.getByText("This document is no longer in your workspace.")).toBeTruthy();
 });
 
@@ -41,6 +41,20 @@ test("an answer without citations says so instead of listing the closest matches
   answer({ content: "Maybe 45 Nm", sources: [sources[2]] });
   expect(screen.queryByText("Sources")).toBeNull();
   expect(screen.getByText(/does not name a source/)).toBeTruthy();
+});
+
+test("the short answer stands out, but a long first paragraph does not", () => {
+  const { container, rerender } = answer({ content: "It is 45 Nm [1].\n\nUse a torque wrench." });
+  expect(container.querySelector(".answer").dataset.lead).toBe("true");
+  rerender(<MessageBubble documents={documents} message={{ role: "assistant", status: "done", content: "word ".repeat(80) }} />);
+  expect(container.querySelector(".answer").dataset.lead).toBe("false");
+});
+
+test("when the documents do not contain the answer, it says so and shows no source", () => {
+  answer({ grounded: false, content: "The uploaded documents do not contain enough information." });
+  expect(screen.getByRole("heading", { name: "Not found in your documents" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Sources" })).toBeNull();
+  expect(screen.queryByText(/does not name a source/)).toBeNull();
 });
 
 test("a passage is found despite different spaces, hyphens and ligatures", () => {

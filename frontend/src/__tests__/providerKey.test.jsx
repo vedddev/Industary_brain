@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import ChatInput from "../components/ChatInput";
-import Header from "../components/Header";
-import SettingsModal from "../components/SettingsModal";
+import QuestionBox from "../components/QuestionBox";
+import ChatActions from "../components/ChatActions";
+import SettingsPage from "../components/SettingsPage";
 import { testProviderKey } from "../api/chatApi";
 import { NO_TAGS } from "../utils/tags";
 import { useProviderKey } from "../hooks/useProviderKey";
@@ -20,11 +20,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function Settings() {
-  return <SettingsModal settings={useProviderKey("u1")} onClose={() => {}} />;
+  return <SettingsPage settings={useProviderKey("u1")} />;
 }
 function Chat(props) {
   const [text, setText] = useState("");
-  return <ChatInput {...props} ref={useRef(null)} scope={NO_TAGS} text={text} onTextChange={setText} />;
+  return <QuestionBox {...props} ref={useRef(null)} scope={NO_TAGS} text={text} onTextChange={setText} />;
 }
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name) => fireEvent.click(screen.getByRole("button", { name }));
@@ -34,8 +34,8 @@ test("without a key the question is kept and cannot be sent", () => {
   const onOpenSettings = vi.fn();
   const props = { onSend, onOpenSettings, providerLabel: "Groq", onUpload: () => {} };
   const { rerender } = render(<Chat {...props} hasKey={false} />);
-  expect(screen.getByText("Add your Groq key to start asking questions")).toBeTruthy();
-  const box = screen.getByPlaceholderText("Ask a question about your documents");
+  expect(screen.getByText("Add your API key to start asking questions")).toBeTruthy();
+  const box = screen.getByPlaceholderText("Ask about your documents");
   fireEvent.change(box, { target: { value: "What is the torque?" } });
   fireEvent.keyDown(box, { key: "Enter" });
   expect(screen.getByRole("button", { name: "Send message" }).disabled).toBe(true);
@@ -98,7 +98,7 @@ test("removing a key clears only the selected provider", () => {
 
 test("clearing messages is in the menu and asks first", async () => {
   const onClearChat = vi.fn();
-  render(<Header transcript="x" canClear onClearChat={onClearChat} />);
+  render(<ChatActions transcript="x" canClear onClearChat={onClearChat} />);
   const openConfirm = () => {
     press("More actions");
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear messages in this conversation" }));

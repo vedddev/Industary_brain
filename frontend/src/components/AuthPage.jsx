@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckIcon, ExclamationCircleIcon, EyeIcon, EyeSlashIcon } from "@heroicons/react/24/outline";
-import "@fontsource/barlow/latin-400.css";
-import "@fontsource/barlow/latin-500.css";
-import "@fontsource/barlow/latin-600.css";
 import { getApiError, loginAccount, registerAccount } from "../api/authApi";
 import { useAuth } from "../AuthContext";
 import DocumentScene from "./DocumentScene";

@@ -96,9 +96,8 @@ export function useChat(workspaceId) {
     } catch (err) {
       if (err?.name === "CanceledError" || err?.name === "AbortError" || !activeRef.current) return;
       const errorMessage = getApiError(err, "Failed to contact the knowledge service.");
-      toast.error(errorMessage);
       updateMessages(chatId, (messages) => messages.map((message) => message.id === assistantId
-        ? { ...message, content: `Unable to answer this question: ${errorMessage}`, status: "error" } : message));
+        ? { ...message, content: errorMessage, status: "error" } : message));
     } finally {
       if (activeRef.current && requestRef.current === controller) {
         requestRef.current = null;
