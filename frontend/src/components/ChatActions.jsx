@@ -79,7 +79,7 @@ function ShareMenu({ chatTitle, transcript }) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-30 mt-2 w-72 origin-top-right rounded-xl border border-[var(--color-border)] bg-white p-2 shadow-lg ring-1 ring-black/5"
+          className="absolute right-0 z-30 mt-2 w-72 origin-top-right rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-lg ring-1 ring-black/5"
         >
           <div className="px-3 pb-2 pt-1.5">
             <p className="text-sm font-semibold text-[var(--color-text)]">Share conversation</p>
@@ -122,14 +122,14 @@ function MoreMenu({ canClear, onClearChat }) {
         <EllipsisHorizontalIcon className="h-5 w-5" />
       </IconButton>
       {open && (
-        <div role="menu" aria-label="More actions" className="absolute right-0 z-30 mt-2 w-72 rounded-xl border border-[var(--color-border)] bg-white p-2 shadow-lg">
+        <div role="menu" aria-label="More actions" className="absolute right-0 z-30 mt-2 w-72 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-lg">
           <button
             ref={itemRef}
             type="button"
             role="menuitem"
             aria-disabled={!canClear}
             onClick={() => { if (canClear) { setOpen(false); setConfirming(true); } }}
-            className={cx("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm", canClear ? "text-red-700 hover:bg-red-50" : "cursor-not-allowed text-[var(--color-muted)]")}
+            className={cx("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm", canClear ? "text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)]" : "cursor-not-allowed text-[var(--color-muted)]")}
           >
             <TrashIcon className="h-4 w-4 shrink-0" />
             Clear messages in this conversation

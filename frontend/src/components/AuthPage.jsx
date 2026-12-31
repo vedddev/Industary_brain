@@ -3,6 +3,7 @@ import { CheckIcon, ExclamationCircleIcon, EyeIcon, EyeSlashIcon } from "@heroic
 import { getApiError, loginAccount, registerAccount } from "../api/authApi";
 import { useAuth } from "../AuthContext";
 import DocumentScene from "./DocumentScene";
+import Logo from "./Logo";
 
 const emailPattern = /^\S+@\S+\.\S+$/;
 
@@ -33,8 +34,8 @@ const COPY = {
 function Brand() {
   return (
     <div className="auth-brand">
-      <span className="auth-brand-mark" aria-hidden="true">IIB</span>
-      <span>Industrial Intelligence Brain</span>
+      <Logo className="brand-mark" />
+      <span className="brand-name">Industrial <br />Intelligence Brain</span>
     </div>
   );
 }

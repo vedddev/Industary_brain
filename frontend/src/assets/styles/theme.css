@@ -1,18 +1,103 @@
-/* The app's colours, defined once. Text colours reach 4.5:1 on white and on the page background. */
+/* The app's colours, defined once per theme. Text colours reach 4.5:1 on the surfaces they are used on.
+   "header" is the banner of the account panel and the sign-in room, "glow" the soft light at the top of
+   the main page, "type" the file types on document cards. */
 :root {
+  color-scheme: light;
   --color-header: #0F3D2C;
+  --color-on-header: #FFFFFF;
   --color-nav-active: #1F5A43;
-  --color-background: #F1F5F2;
+  --color-background: #F7FAF8;
+  --color-text: #0E1B16;
+  --color-muted: #54635C;
+  --color-primary: #0B7A50;
+  --color-primary-hover: #08613F;
+  --color-accent: #B9E4C9;
+  --color-on-accent: #0F3D2C;
+  --color-green-soft: #E8F6EE;
+  --color-border: #E3EAE6;
+  --color-border-strong: #7F8C85;
+  --glow-1: #B5F0D2;
+  --glow-2: #C5E6FF;
+  --glow-3: #F1F6B4;
+  --type-pdf: #E2503F;
+  --type-docx: #3569D6;
+  --type-csv: #12915A;
+  --type-other: #75827C;
+  --shadow-colour: 16 60 42;
+  --color-on-primary: #FFFFFF;
   --color-surface: #FFFFFF;
-  --color-text: #14211B;
-  --color-muted: #52645B;
-  --color-primary: #137347;
-  --color-primary-hover: #0F5C3F; /* also links */
-  --color-accent: #B9E4C9; /* with --color-header as its text colour */
-  --color-green-soft: #E3F3E9;
+  --color-danger: #B3261E;
+  --color-danger-soft: #FDEEEC;
   --color-progress: #8A5200;
-  --color-warning: #FBF1DF;
-  --color-warning-border: #EBD9B4;
-  --color-border: #E6ECE8;
-  --color-border-strong: #7F8C85; /* outlines of fields, which need 3:1 */
+  --color-warning: #FDF6E7;
+  --color-warning-border: #F0E0BC;
+}
+
+[data-theme="blueprint"] {
+  --color-header: #1B2F8F;
+  --color-nav-active: #3049B8;
+  --color-background: #F6F8FE;
+  --color-text: #10183A;
+  --color-muted: #535E7D;
+  --color-primary: #2B50E8;
+  --color-primary-hover: #203DB8;
+  --color-accent: #CFDAFF;
+  --color-on-accent: #1B2F8F;
+  --color-green-soft: #EBF0FF;
+  --color-border: #E1E7F6;
+  --color-border-strong: #7985A8;
+  --glow-1: #BFD2FF;
+  --glow-2: #C4F1F7;
+  --glow-3: #E5D8FF;
+  --shadow-colour: 27 47 143;
+}
+
+[data-theme="control"] {
+  color-scheme: dark;
+  --color-header: #1C3440;
+  --color-nav-active: #37525F;
+  --color-background: #0E1519;
+  --color-surface: #172126;
+  --color-text: #EEF4F5;
+  --color-muted: #A3B3BA;
+  --color-primary: #5FE0AE;
+  --color-on-primary: #06281B;
+  --color-primary-hover: #8CEBC6;
+  --color-accent: #20483B;
+  --color-on-accent: #A9F3D4;
+  --color-green-soft: #1D3630;
+  --color-progress: #FFCB85;
+  --color-warning: #2E2819;
+  --color-warning-border: #5A4A28;
+  --color-danger: #FF9C92;
+  --color-danger-soft: #42282A;
+  --color-border: #29363C;
+  --color-border-strong: #71858E;
+  --glow-1: #0F5A45;
+  --glow-2: #123F66;
+  --glow-3: #3B3A16;
+  --type-pdf: #FF8375;
+  --type-docx: #7DA5FF;
+  --type-csv: #5FD49A;
+  --type-other: #A3B3BA;
+  --shadow-colour: 0 0 0;
+}
+
+[data-theme="safety"] {
+  --color-header: #7A2E08;
+  --color-nav-active: #A34516;
+  --color-background: #FCF9F6;
+  --color-text: #24170F;
+  --color-muted: #6B5B50;
+  --color-primary: #C2410C;
+  --color-primary-hover: #9A3412;
+  --color-accent: #FFDCC4;
+  --color-on-accent: #7A2E08;
+  --color-green-soft: #FFF0E6;
+  --color-border: #EEE5DD;
+  --color-border-strong: #94857A;
+  --glow-1: #FFD0AE;
+  --glow-2: #FFE9A8;
+  --glow-3: #FFD3DC;
+  --shadow-colour: 122 46 8;
 }

@@ -25,21 +25,27 @@ test("a citation opens its document at the page and passage", () => {
   const open = vi.fn();
   answer({}, open);
   fireEvent.click(screen.getByRole("button", { name: "Source 1: pump.pdf, page 2" }));
-  fireEvent.click(screen.getByRole("button", { name: /^1\s*pump\.pdf\s*Page 2/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Page 2 in pump.pdf, source 1" }));
   expect(open.mock.calls).toEqual(Array(2).fill([{ doc: documents[0], page: 2, passage: "Torque is 45 Nm" }]));
 });
 
 test("unknown numbers, code, uncited matches and deleted documents are not offered as links", () => {
   answer();
-  expect(screen.getAllByRole("button", { name: /Source|Page/ })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: /source/i })).toHaveLength(2);
   expect(screen.getByText(/Not a source \[9\]/)).toBeTruthy();
   expect(screen.queryByText(/page 9/i)).toBeNull();
   expect(screen.getByText("This document is no longer in your workspace.")).toBeTruthy();
 });
 
+test("a document cited on several pages is listed once with a button for each page", () => {
+  answer({ sources: [sources[0], { ...sources[0], index: 4, page: 8 }] });
+  expect(screen.getAllByText("pump.pdf")).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: /in pump\.pdf/ }).map((page) => page.textContent)).toEqual(["1Page 2", "4Page 8"]);
+});
+
 test("an answer without citations says so instead of listing the closest matches", () => {
   answer({ content: "Maybe 45 Nm", sources: [sources[2]] });
-  expect(screen.queryByText("Sources")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Sources" })).toBeNull();
   expect(screen.getByText(/does not name a source/)).toBeTruthy();
 });
 

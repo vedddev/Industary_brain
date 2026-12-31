@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { Toaster, toast } from "react-hot-toast";
 import TopBar from "./components/TopBar";
 import BottomNav from "./components/BottomNav";
@@ -8,6 +8,7 @@ import DocumentsPage from "./components/DocumentsPage";
 import HomePage from "./components/HomePage";
 import QuestionBox from "./components/QuestionBox";
 import SettingsPage from "./components/SettingsPage";
+import LandingPage from "./components/LandingPage";
 import HistoryPage from "./components/HistoryPage";
 import DocumentPreview from "./components/DocumentPreview";
 import UploadList from "./components/UploadList";
@@ -15,6 +16,7 @@ import UserProfile from "./components/UserProfile";
 import { useAuth } from "./AuthContext";
 import { useChat } from "./hooks/useChat";
 import { useLocalStorage } from "./hooks/useLocalStorage";
+import { applyTheme, savedTheme, saveTheme } from "./utils/theme";
 import { useUploads } from "./hooks/useUploads";
 import { useProviderKey } from "./hooks/useProviderKey";
 import { deleteDocument, getApiError, getServiceHealth, listDocuments, loadSampleDocuments, saveDocumentTags } from "./api/chatApi";
@@ -24,7 +26,7 @@ import { NO_TAGS, pruneTags, tagNames, tagsInUse } from "./utils/tags";
 import { isSupportedUpload } from "./utils/uploads";
 import AuthPage from "./components/AuthPage";
 
-function Workspace({ workspaceId, user, view, navigate }) {
+function Workspace({ workspaceId, user, view, navigate, theme, onThemeChange }) {
   const { chats, activeChat, setActiveChatId, isLoading, sendMessage, regenerateLast, deleteChatById, clearActiveChat } = useChat(workspaceId);
   const [documents, setDocuments] = useLocalStorage(`iki:${workspaceId}:documents`, []);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -140,17 +142,19 @@ function Workspace({ workspaceId, user, view, navigate }) {
   const regenerate = () => { setFocusId(undefined); regenerateLast(); };
   const questionBox = <QuestionBox ref={questionRef} home={view === "ask"} text={draft} onTextChange={setDraft} documents={documents} scope={scope} onScopeChange={setScope} onOpenDocuments={() => navigate("/documents")} onSend={ask} isLoading={isLoading} onUpload={handleUpload} hasKey={settings.hasKey} providerLabel={settings.providerLabel} onOpenSettings={openSettings} />;
 
-  return <div className="flex h-dvh flex-col overflow-hidden bg-[var(--color-background)] text-[var(--color-text)]">
-    <TopBar view={view} user={user} navigate={navigate} onUpload={handleUpload} onOpenProfile={() => setProfileOpen(true)} />
+  return <div className="flex h-dvh flex-col overflow-hidden md:flex-row bg-[var(--color-background)] text-[var(--color-text)]">
+    <TopBar view={view} user={user} navigate={navigate} chats={chats} openChatId={openChat?.id} onOpenChat={openChatById} theme={theme} onThemeChange={onThemeChange} onOpenProfile={() => setProfileOpen(true)} />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {view === "chat" && <ChatActions title={title} transcript={chatTranscript(openChat)} canClear={Boolean(openChat?.messages.length) && !isLoading} onClearChat={clearActiveChat} onExportChat={handleExport} onNewQuestion={() => navigate("/")} />}
     <main key={view} className="relative min-h-0 flex-1 overflow-y-auto">
       {view === "ask" && <HomePage questionBox={questionBox} documents={documents} status={documentsStatus} uploads={uploads} loadingSamples={loadingSamples} chats={chats} navigate={navigate} onSuggest={suggest} onRetry={() => setDocumentsAttempt((count) => count + 1)} onUpload={handleUpload} onLoadSamples={handleLoadSamples} onOpenDocument={(doc) => setCitation({ doc })} onSaveTags={handleSaveTags} onOpenChat={openChatById} />}
       {view === "chat" && <ChatWindow messages={openChat?.messages || []} documents={documents} onSelectSuggestion={suggest} onOpenDocuments={() => navigate("/documents")} onOpenSource={setCitation} focusId={focusId} onOpenSettings={openSettings} onRegenerate={settings.hasKey ? regenerate : openSettings} isLoading={isLoading} />}
       {view === "documents" && <DocumentsPage documents={documents} status={documentsStatus} onRetry={() => setDocumentsAttempt((count) => count + 1)} onUpload={handleUpload} uploads={uploads} loadingSamples={loadingSamples} onDeleteDocuments={handleDeleteDocuments} onSaveTags={handleSaveTags} onLoadSamples={handleLoadSamples} />}
       {view === "history" && <HistoryPage chats={chats} onOpen={openChatById} onDelete={deleteChatById} onAsk={() => navigate("/")} />}
-      {view === "settings" && <SettingsPage settings={settings} serviceStatus={serviceStatus} />}
+      {view === "settings" && <SettingsPage settings={settings} serviceStatus={serviceStatus} theme={theme} onThemeChange={onThemeChange} />}
     </main>
     {view === "chat" && <div className="question-strip"><div className="mx-auto max-w-[860px]"><UploadList uploads={uploads} className="mb-3 max-h-40 overflow-y-auto" />{questionBox}</div></div>}
+    </div>
     <BottomNav view={view} navigate={navigate} />
     {citation && <DocumentPreview {...citation} onClose={() => setCitation(null)} />}
     <UserProfile open={profileOpen} onClose={() => setProfileOpen(false)} onSignIn={() => navigate("/login")} onSignOut={() => navigate("/login")} />
@@ -173,7 +177,10 @@ export default function App() {
   useEffect(() => {
     if (user && onAuthPage) { window.history.replaceState({}, "", "/"); setPath("/"); }
   }, [user, onAuthPage]);
-  if (onAuthPage && !user) return <AuthPage mode={path.slice(1)} onNavigate={navigate} />;
+  const [theme, setTheme] = useState(savedTheme);
+  const signingIn = onAuthPage && !user;
+  useLayoutEffect(() => applyTheme(signingIn ? undefined : theme), [signingIn, theme]);
+  if (signingIn) return <AuthPage mode={path.slice(1)} onNavigate={navigate} />;
   // Auth restoration finishes before a user's protected document list is requested.
   if (loading) return <p role="status" className="grid h-dvh place-items-center text-sm text-[var(--color-muted)]">Opening your workspace…</p>;
   if (unreachable) return (
@@ -183,6 +190,8 @@ export default function App() {
       <button type="button" onClick={retry} className="button-primary">Try again</button>
     </main>
   );
+  const changeTheme = (id) => { saveTheme(id); setTheme(id); };
+  if (!user && viewOf(path) === "ask") return <LandingPage navigate={navigate} theme={theme} onThemeChange={changeTheme} />;
   const workspaceId = user?.id || "guest";
-  return <><Workspace key={workspaceId} workspaceId={workspaceId} user={user} view={viewOf(path)} navigate={navigate} /><Toaster position="top-center" containerStyle={{ top: 80 }} toastOptions={{ style: { background: "var(--color-surface)", color: "var(--color-text)", border: "1px solid var(--color-border)", boxShadow: "0 10px 30px rgba(28, 41, 36, 0.12)" } }} /></>;
+  return <><Workspace key={workspaceId} workspaceId={workspaceId} user={user} view={viewOf(path)} navigate={navigate} theme={theme} onThemeChange={changeTheme} /><Toaster position="top-center" containerStyle={{ top: 80 }} toastOptions={{ style: { background: "var(--color-surface)", color: "var(--color-text)", border: "1px solid var(--color-border)", boxShadow: "0 10px 30px rgba(28, 41, 36, 0.12)" } }} /></>;
 }

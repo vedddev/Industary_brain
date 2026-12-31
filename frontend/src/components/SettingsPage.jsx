@@ -3,13 +3,14 @@ import { CheckCircleIcon, ExclamationCircleIcon, EyeIcon, EyeSlashIcon } from "@
 import { getApiError, testProviderKey } from "../api/chatApi";
 import { useInstall } from "../hooks/useInstall";
 import { PROVIDERS } from "../utils/providers";
+import ThemePicker from "./ThemePicker";
 
 /** Only the end of a long key is shown: enough to recognise it. */
 const masked = (key) => `••••••••${key.length >= 12 ? key.slice(-4) : ""}`;
 const fieldClass = "text-field pl-3";
 
 /** `settings` is the result of useProviderKey(). */
-export default function SettingsPage({ settings, serviceStatus }) {
+export default function SettingsPage({ settings, serviceStatus, theme, onThemeChange }) {
   const { provider, setProvider, providerLabel, apiKey, hasKey, saveKey, removeKey } = settings;
   const [draft, setDraft] = useState("");
   const [showDraft, setShowDraft] = useState(false);
@@ -90,7 +91,7 @@ export default function SettingsPage({ settings, serviceStatus }) {
 
         <div aria-live="polite" className="mt-3 min-h-6 text-sm">
           {testing && <p className="text-[var(--color-muted)]">Testing the key…</p>}
-          {notice && <p className={`flex items-start gap-2 ${notice.ok ? "text-[var(--color-primary)]" : "text-red-700"}`}><NoticeIcon className="mt-0.5 h-4 w-4 shrink-0" />{notice.text}</p>}
+          {notice && <p className={`flex items-start gap-2 ${notice.ok ? "text-[var(--color-primary)]" : "text-[var(--color-danger)]"}`}><NoticeIcon className="mt-0.5 h-4 w-4 shrink-0" />{notice.text}</p>}
         </div>
 
         <div className="mt-3 flex justify-end gap-2.5 max-sm:[&>button]:flex-1">
@@ -98,6 +99,7 @@ export default function SettingsPage({ settings, serviceStatus }) {
           <button type="submit" disabled={!draft.trim()} className="button-primary">Save key</button>
         </div>
       </form>
+      <ThemePicker theme={theme} onChange={onThemeChange} />
       {install && (
         <section className="card mt-5 flex flex-wrap items-center justify-between gap-4 p-5 md:p-6">
           <div><h2 className="font-semibold">Install the app</h2><p className="mt-1 text-sm text-[var(--color-muted)]">Open it from your home screen, like any other app.</p></div>

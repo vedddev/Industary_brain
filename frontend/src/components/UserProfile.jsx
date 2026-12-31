@@ -88,7 +88,7 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
               type="button"
               onClick={onClose}
               aria-label="Close profile"
-              className="absolute right-2 top-2 flex h-12 w-12 items-center justify-center rounded-lg text-white hover:bg-white/15 focus-visible:!outline-white"
+              className="absolute right-2 top-2 flex h-12 w-12 items-center justify-center rounded-lg text-[var(--color-on-header)] hover:bg-black/15 focus-visible:!outline-[var(--color-on-header)]"
             >
               <XMarkIcon className="h-5 w-5" />
             </button>
@@ -96,7 +96,7 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
             <div>
               {/* Avatar + identity */}
               <div className="-mt-9 flex flex-col items-center text-center">
-                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[var(--color-nav-active)] text-xl font-semibold text-white ring-4 ring-white">
+                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[var(--color-nav-active)] text-xl font-semibold text-white ring-4 ring-[var(--color-surface)]">
                   {isAuthenticated ? initials(user) : <UserIcon className="h-8 w-8" />}
                 </div>
                 <h2 id="profile-title" className="mt-3 text-lg font-semibold tracking-tight text-[var(--color-text)]">

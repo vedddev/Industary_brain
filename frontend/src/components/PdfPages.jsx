@@ -95,7 +95,7 @@ export default function PdfPages({ blob, page = 1, passage, name }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border)] bg-white px-3 py-2 text-sm">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setNumber(number - 1)} disabled={number <= 1} aria-label="Previous page" className="icon-button"><ChevronLeftIcon className="h-4 w-4" /></button>
           <span aria-live="polite">{count ? `Page ${number} of ${count}` : "Loading…"}</span>

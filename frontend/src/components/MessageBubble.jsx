@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowPathIcon, CheckIcon, ClipboardIcon, ExclamationCircleIcon, FunnelIcon } from "@heroicons/react/24/outline";
+import { ArrowPathIcon, CheckIcon, ClipboardIcon, DocumentTextIcon, ExclamationCircleIcon, FunnelIcon } from "@heroicons/react/24/outline";
 import { CITE_PREFIX, linkCitations } from "../utils/citations";
 import { copyText } from "../utils/clipboard";
 import { tagNames } from "../utils/tags";
@@ -11,6 +11,7 @@ const LEAD_LIMIT = 280; // a longer first paragraph is not a short answer
 
 const fileName = (source) => source.file?.split(/[\\/]/).pop() || "Document";
 const place = (source) => `${fileName(source)}${source.page ? `, page ${source.page}` : ""}`;
+const pageLabel = (source) => (source.page ? `Page ${source.page}` : "Open");
 
 /** The answer's markdown. A short first paragraph is the short answer and stands out. */
 function Answer({ content, sources, onOpen }) {
@@ -31,21 +32,26 @@ function Answer({ content, sources, onOpen }) {
   );
 }
 
-function SourceCard({ source, onOpen }) {
-  const inside = (
-    <>
-      <span className="source-number">{source.index}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{fileName(source)}</span>
-        {source.page && <span className="block text-sm font-medium text-[var(--color-primary-hover)]">{`Page ${source.page}`}</span>}
-        {source.content && <span className="mt-1 line-clamp-2 text-sm text-[var(--color-muted)]">{source.content.replace(/^#+\s*/, "")}</span>}
-        {source.doc_id && !source.doc && <span className="mt-1 block text-sm text-[var(--color-progress)]">This document is no longer in your workspace.</span>}
-      </span>
-    </>
+/** The pages an answer cites, one line per document. The numbers are those in the answer. */
+function Sources({ sources, onOpen }) {
+  const files = new Map();
+  for (const source of sources) {
+    const id = source.doc_id ?? fileName(source);
+    files.set(id, [...(files.get(id) ?? []), source]);
+  }
+  return (
+    <section aria-label="Sources" className="sources">
+      <h3 className="text-sm text-[var(--color-muted)]">Where this answer comes from</h3>
+      {[...files].map(([id, cited]) => (
+        <div key={id} className="source-file">
+          <span className="flex min-w-0 items-center gap-2"><DocumentTextIcon className="h-5 w-5 shrink-0 text-[var(--color-muted)]" /><span className="truncate font-medium" title={fileName(cited[0])}>{fileName(cited[0])}</span></span>
+          {cited[0].doc
+            ? <span className="flex flex-wrap gap-2">{cited.map((source) => <button key={source.index} type="button" onClick={() => onOpen(source)} aria-label={`${pageLabel(source)} in ${fileName(source)}, source ${source.index}`} className="source-page"><span className="source-number">{source.index}</span>{pageLabel(source)}</button>)}</span>
+            : <span className="text-sm text-[var(--color-progress)]">{cited[0].doc_id ? "This document is no longer in your workspace." : cited.map(pageLabel).join(", ")}</span>}
+        </div>
+      ))}
+    </section>
   );
-  return source.doc
-    ? <button type="button" onClick={() => onOpen(source)} className="source-card">{inside}</button>
-    : <div className="source-card">{inside}</div>;
 }
 
 function Question({ ref, message }) {
@@ -62,7 +68,7 @@ function Failure({ message, onRetry, onOpenSettings }) {
   const reason = message.content.replace(/^Unable to answer this question: /, ""); // saved by an earlier version
   return (
     <article role="alert" className="card px-5 py-4 md:px-6 md:py-5">
-      <h3 className="flex items-center gap-2 font-semibold text-red-700"><ExclamationCircleIcon className="h-5 w-5 shrink-0" />No answer this time</h3>
+      <h3 className="flex items-center gap-2 font-semibold text-[var(--color-danger)]"><ExclamationCircleIcon className="h-5 w-5 shrink-0" />No answer this time</h3>
       <p className="mt-1.5">{reason}</p>
       <div className="mt-4 flex flex-wrap gap-2.5">
         {onRetry && <button type="button" onClick={onRetry} className="button-primary"><ArrowPathIcon className="h-4 w-4" />Try again</button>}
@@ -94,14 +100,9 @@ export default function MessageBubble({ ref, message, documents, onOpenSource, o
         <Answer content={message.content} sources={sources} onOpen={open} />
         {missing && <p className="mt-2 text-sm text-[var(--color-muted)]">Try other words, or add a document that covers this.</p>}
         {message.status === "done" && !missing && !sources.length && <p className="mt-4 border-t border-[var(--color-border)] pt-3 text-sm text-[var(--color-muted)]">This answer does not name a source. Check it against your documents before relying on it.</p>}
+        {sources.length > 0 && <Sources sources={sources} onOpen={open} />}
       </div>
-      {sources.length > 0 && (
-        <section aria-label="Sources" className="mt-4">
-          <h3 className="mb-2 font-semibold">Sources</h3>
-          <div className="grid grid-cols-1 gap-2.5">{sources.map((source) => <SourceCard key={source.index} source={source} onOpen={open} />)}</div>
-        </section>
-      )}
-      <div className="mt-2 flex gap-5">
+      <div className="mt-2 flex gap-1">
         <button type="button" onClick={copy} className="message-action">{copied ? <CheckIcon className="h-4 w-4" /> : <ClipboardIcon className="h-4 w-4" />}{copied ? "Copied" : "Copy answer"}</button>
         {onRegenerate && <button type="button" onClick={onRegenerate} className="message-action"><ArrowPathIcon className="h-4 w-4" />Regenerate</button>}
       </div>

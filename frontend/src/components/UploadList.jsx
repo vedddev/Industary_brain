@@ -7,11 +7,11 @@ function Upload({ job, onRetry, onDismiss }) {
   const Icon = failed ? ExclamationCircleIcon : DocumentTextIcon;
   return (
     <li className="upload-row">
-      <Icon className={`h-5 w-5 shrink-0 ${failed ? "text-red-700" : "text-[var(--color-progress)]"}`} />
+      <Icon className={`h-5 w-5 shrink-0 ${failed ? "text-[var(--color-danger)]" : "text-[var(--color-progress)]"}`} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold" title={job.name}>{job.name}</p>
         {failed
-          ? <p role="alert" className="text-sm text-red-700">{`Failed. ${job.error}`}</p>
+          ? <p role="alert" className="text-sm text-[var(--color-danger)]">{`Failed. ${job.error}`}</p>
           : <p role="status" className="text-sm text-[var(--color-progress)]">{TEXT[job.status]}</p>}
         {job.status === "uploading" && <progress value={job.progress} max={1} aria-label={`Upload of ${job.name}`} />}
       </div>

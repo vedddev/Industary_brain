@@ -80,7 +80,7 @@ function DocumentList({ documents, onDeleteDocuments, onSaveTags }) {
               <input type="checkbox" checked={allChosen} ref={(box) => { if (box) box.indeterminate = chosen.length > 0 && !allChosen; }} onChange={() => toggle(shown, !allChosen)} className="checkbox" />
               Select all shown
             </label>
-            {chosen.length > 0 && <button type="button" onClick={() => setDeleting(chosen)} className="button-secondary text-red-700"><TrashIcon className="h-4 w-4" />{`Delete ${chosen.length} selected`}</button>}
+            {chosen.length > 0 && <button type="button" onClick={() => setDeleting(chosen)} className="button-secondary text-[var(--color-danger)]"><TrashIcon className="h-4 w-4" />{`Delete ${chosen.length} selected`}</button>}
           </div>
           <div className="card mt-2 divide-y divide-[var(--color-border)]">
             {shown.map((doc) => <DocumentRow key={doc.id} doc={doc} selected={selected.has(doc.id)} onSelect={(event) => toggle([doc], event.target.checked)} onTag={() => setTagging(doc)} onPreview={() => setPreviewing(doc)} onDelete={() => setDeleting([doc])} />)}
@@ -120,7 +120,7 @@ export default function DocumentsPage({ documents, status, onRetry, onUpload, up
   if (!documents.length && status === "loading") return (
     <Page>
       <p role="status" className="text-sm text-[var(--color-muted)]">Loading your documents…</p>
-      <div className="mt-5 grid animate-pulse gap-2.5" aria-hidden="true">{[0, 1, 2].map((row) => <div key={row} className="h-16 rounded-lg border border-[var(--color-border)] bg-white" />)}</div>
+      <div className="mt-5 grid animate-pulse gap-2.5" aria-hidden="true">{[0, 1, 2].map((row) => <div key={row} className="h-16 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]" />)}</div>
     </Page>
   );
 

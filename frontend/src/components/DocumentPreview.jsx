@@ -18,7 +18,7 @@ function TextFile({ name, text, truncated, passage }) {
   return (
     <div className="flex h-full flex-col">
       {passage && first < 0 && <PassageNotFound passage={passage} />}
-      <div tabIndex={0} role="region" aria-label={`Text of ${name}`} className="min-h-0 flex-1 overflow-y-auto bg-white p-5">
+      <div tabIndex={0} role="region" aria-label={`Text of ${name}`} className="min-h-0 flex-1 overflow-y-auto bg-[var(--color-surface)] p-5">
         {truncated && <p className="mb-4 text-sm font-medium">This file is long, so only the first part is shown.</p>}
         <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-6">
           {pieces.map((piece, i) => (piece.marked ? <mark key={i} ref={i === first ? markRef : undefined}>{piece.text}</mark> : piece.text))}

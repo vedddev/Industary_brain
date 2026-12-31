@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import HomePage from "../components/HomePage";
+import LandingPage from "../components/LandingPage";
 import QuestionBox from "../components/QuestionBox";
+import TopBar from "../components/TopBar";
 import { recentQuestions, shortAnswer } from "../utils/history";
 import { NO_TAGS } from "../utils/tags";
 
@@ -34,18 +36,37 @@ test("recent questions are the latest answered ones, with only real sources", ()
   expect(shortAnswer("| a |\n|---|\n\n1. Use 0.5 mm `shims`")).toBe("Use 0.5 mm shims");
 });
 
-test("home lists the newest documents with location, pages and status", () => {
+test("home shows the newest documents as cards with their pages and location", () => {
   const onOpenDocument = vi.fn();
   const onOpenChat = vi.fn();
   home({ onOpenDocument, onOpenChat });
-  const rows = screen.getAllByText("Ready").map((label) => label.closest("li"));
-  expect(rows.map((row) => row.textContent)).toEqual(["new.docxAdd locationReady", "old.pdfPune, P-10112 pagesReady"]);
-  fireEvent.click(within(rows[1]).getByRole("button", { name: "old.pdf" }));
+  const cards = within(screen.getByRole("list", { name: "Newest documents" })).getAllByRole("listitem");
+  expect(cards.map((card) => card.textContent)).toEqual(["DOCXnew.docxAdd location", "PDFold.pdf12 pagesPune, P-101"]);
+  press("old.pdf");
   expect(onOpenDocument).toHaveBeenCalledWith(documents[0]);
   press("Add location for new.docx");
   expect(screen.getByLabelText("Plant")).toBeTruthy();
   press(/^First\?/);
   expect(onOpenChat).toHaveBeenCalledWith("old", "100-q");
+});
+
+test("the side menu lists recent conversations and opens them", () => {
+  const onOpenChat = vi.fn();
+  render(<TopBar view="chat" navigate={() => {}} chats={[{ ...chats[0], title: "First?" }, { id: "empty", title: "New", messages: [] }]} openChatId="old" onOpenChat={onOpenChat} />);
+  const recent = within(screen.getByRole("region", { name: "Recent conversations" })).getAllByRole("button");
+  expect(recent.map((item) => [item.textContent, item.getAttribute("aria-current")])).toEqual([["First?", "true"]]);
+  fireEvent.click(recent[0]);
+  expect(onOpenChat).toHaveBeenCalledWith("old");
+});
+
+test("the landing page marks the line behind each example answer and leads to sign-up", () => {
+  const navigate = vi.fn();
+  const { container } = render(<LandingPage theme="green" navigate={navigate} />);
+  expect(container.querySelector("mark").textContent).toMatch(/45 Nm/);
+  press("Why did the seal fail in January?");
+  expect(container.querySelector("mark").textContent).toMatch(/Seal ran dry/);
+  fireEvent.click(screen.getAllByRole("link", { name: "Create account" })[0]);
+  expect(navigate).toHaveBeenCalledWith("/register");
 });
 
 test("without documents home says what to upload, but not while they load or failed to load", () => {

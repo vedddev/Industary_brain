@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-import { PaperAirplaneIcon, PaperClipIcon } from "@heroicons/react/24/solid";
-import { KeyIcon, MicrophoneIcon, StopIcon } from "@heroicons/react/24/outline";
+import { ArrowUpIcon, KeyIcon, MicrophoneIcon, PaperClipIcon, StopIcon } from "@heroicons/react/24/outline";
 import { toast } from "react-hot-toast";
 import { useSpeech } from "../hooks/useSpeech";
 import { UPLOAD_ACCEPT } from "../utils/uploads";
@@ -53,7 +52,7 @@ export default function QuestionBox({ ref: textarea, home = false, text, onTextC
             <>
               <input ref={file} type="file" accept={UPLOAD_ACCEPT} multiple hidden onChange={onFiles} />
               <Tooltip text="Add files without leaving this conversation" side="right">
-                {(tip) => <button type="button" onClick={() => file.current?.click()} aria-label="Attach files" aria-describedby={tip} className="icon-button"><PaperClipIcon className="h-4 w-4" /></button>}
+                {(tip) => <button type="button" onClick={() => file.current?.click()} aria-label="Attach files" aria-describedby={tip} className="icon-button"><PaperClipIcon className="h-5 w-5" /></button>}
               </Tooltip>
             </>
           )}
@@ -62,8 +61,8 @@ export default function QuestionBox({ ref: textarea, home = false, text, onTextC
           <span className="flex-1" />
           {!home && <span className="hidden text-xs text-[var(--color-muted)] sm:block">{text.length}/{LIMIT}</span>}
           {speech.supported && <button type="button" onClick={speech.toggle} aria-pressed={speech.listening} aria-label={speech.listening ? "Stop listening" : "Speak your question"} className="icon-button md:hidden">{speech.listening ? <StopIcon className="h-5 w-5 text-[var(--color-progress)]" /> : <MicrophoneIcon className="h-5 w-5" />}</button>}
-          <button type="button" onClick={send} disabled={isLoading || !hasKey || !text.trim()} title={hasKey ? undefined : `Add your ${providerLabel} key to send`} className={`button-primary ${home ? "md:px-6" : ""} max-md:p-0`} aria-label={home ? "Ask" : "Send message"}>
-            <PaperAirplaneIcon className={`h-4 w-4 ${home ? "md:hidden" : ""}`} />{home && <span className="hidden md:inline">Ask</span>}
+          <button type="button" onClick={send} disabled={isLoading || !hasKey || !text.trim()} title={hasKey ? undefined : `Add your ${providerLabel} key to send`} className={`button-primary ${home ? "send-button-phone md:px-6" : "send-button"}`} aria-label={home ? "Ask" : "Send message"}>
+            <ArrowUpIcon className={`h-5 w-5 stroke-[2.2] ${home ? "md:hidden" : ""}`} />{home && <span className="hidden md:inline">Ask</span>}
           </button>
         </div>
       </div>

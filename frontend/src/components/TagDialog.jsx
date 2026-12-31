@@ -58,7 +58,7 @@ export default function TagDialog({ doc, inUse, onSave, onClose }) {
             ))}
           </div>
         </fieldset>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="button-secondary">Cancel</button>
           <button type="submit" disabled={saving} className="button-primary">{saving ? "Saving…" : "Save tags"}</button>
