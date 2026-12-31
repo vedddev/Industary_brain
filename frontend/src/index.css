@@ -123,7 +123,6 @@ mark{background:#ffd84d;color:#14211b;border-radius:2px}
 .suggestion:hover{border-color:var(--color-primary);color:var(--color-primary-hover)}
 .brand{display:flex;min-height:48px;flex:none;align-items:center;gap:11px;border-radius:12px}
 .brand-mark{height:40px;width:39px;flex:none;color:var(--color-primary)}
-.auth-brand .brand-mark{color:var(--color-accent)}
 .brand-name{font-size:17px;font-weight:600;line-height:1.12;letter-spacing:-.02em}
 .rail{z-index:20;display:flex;flex:none;align-items:center;gap:12px;padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left))}
 .rail-wide,.rail-recent{display:none}
@@ -138,7 +137,7 @@ mark{background:#ffd84d;color:#14211b;border-radius:2px}
 .chat-actions{display:flex;flex:none;align-items:center;gap:8px;border-bottom:1px solid var(--color-border);padding:8px 16px}
 .question-strip{flex:none;padding:0 max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left))}
 /* Soft light behind the top of the main page and the landing page. */
-.home,.landing{background:radial-gradient(46rem 26rem at 22% -4rem,color-mix(in srgb,var(--glow-1) 75%,transparent),transparent 72%),radial-gradient(44rem 26rem at 80% -3rem,color-mix(in srgb,var(--glow-2) 80%,transparent),transparent 72%),radial-gradient(34rem 18rem at 52% 19rem,color-mix(in srgb,var(--glow-3) 60%,transparent),transparent 72%),var(--color-background);background-repeat:no-repeat}
+.home,.landing,.auth-shell{background:radial-gradient(46rem 26rem at 22% -4rem,color-mix(in srgb,var(--glow-1) 75%,transparent),transparent 72%),radial-gradient(44rem 26rem at 80% -3rem,color-mix(in srgb,var(--glow-2) 80%,transparent),transparent 72%),radial-gradient(34rem 18rem at 52% 19rem,color-mix(in srgb,var(--glow-3) 60%,transparent),transparent 72%),var(--color-background);background-repeat:no-repeat}
 .home{display:grid;min-height:100%;align-content:start;gap:40px;padding:36px 16px 32px}
 .home>*{width:100%;min-width:0;max-width:1080px;margin-inline:auto}
 .home-ask{position:relative;z-index:10;max-width:780px;text-align:center}

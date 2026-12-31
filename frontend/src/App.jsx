@@ -178,9 +178,9 @@ export default function App() {
     if (user && onAuthPage) { window.history.replaceState({}, "", "/"); setPath("/"); }
   }, [user, onAuthPage]);
   const [theme, setTheme] = useState(savedTheme);
-  const signingIn = onAuthPage && !user;
-  useLayoutEffect(() => applyTheme(signingIn ? undefined : theme), [signingIn, theme]);
-  if (signingIn) return <AuthPage mode={path.slice(1)} onNavigate={navigate} />;
+  useLayoutEffect(() => applyTheme(theme), [theme]);
+  const changeTheme = (id) => { saveTheme(id); setTheme(id); };
+  if (onAuthPage && !user) return <AuthPage mode={path.slice(1)} onNavigate={navigate} theme={theme} onThemeChange={changeTheme} />;
   // Auth restoration finishes before a user's protected document list is requested.
   if (loading) return <p role="status" className="grid h-dvh place-items-center text-sm text-[var(--color-muted)]">Opening your workspace…</p>;
   if (unreachable) return (
@@ -190,7 +190,6 @@ export default function App() {
       <button type="button" onClick={retry} className="button-primary">Try again</button>
     </main>
   );
-  const changeTheme = (id) => { saveTheme(id); setTheme(id); };
   if (!user && viewOf(path) === "ask") return <LandingPage navigate={navigate} theme={theme} onThemeChange={changeTheme} />;
   const workspaceId = user?.id || "guest";
   return <><Workspace key={workspaceId} workspaceId={workspaceId} user={user} view={viewOf(path)} navigate={navigate} theme={theme} onThemeChange={changeTheme} /><Toaster position="top-center" containerStyle={{ top: 80 }} toastOptions={{ style: { background: "var(--color-surface)", color: "var(--color-text)", border: "1px solid var(--color-border)", boxShadow: "0 10px 30px rgba(28, 41, 36, 0.12)" } }} /></>;

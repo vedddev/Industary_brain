@@ -19,8 +19,8 @@ export function saveTheme(id) {
 
 export const nextTheme = (id) => THEMES[(THEMES.indexOf(known(id)) + 1) % THEMES.length];
 
-/** Sign-in pages keep their own green room, so they pass no id. */
 export function applyTheme(id) {
-  document.documentElement.dataset.theme = id ?? THEMES[0].id;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", id ? known(id).page : "#0F3D2C");
+  const theme = known(id);
+  document.documentElement.dataset.theme = theme.id;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.page);
 }

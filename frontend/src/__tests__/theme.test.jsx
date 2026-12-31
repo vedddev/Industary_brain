@@ -14,11 +14,11 @@ test("a theme is remembered, and an unknown one falls back to the first", () => 
   expect(savedTheme()).toBe("green");
 });
 
-test("applying no theme gives the sign-in pages their green", () => {
+test("applying a theme colours the page and the phone's status bar", () => {
+  document.head.innerHTML = '<meta name="theme-color" content="">';
   applyTheme("safety");
   expect(document.documentElement.dataset.theme).toBe("safety");
-  applyTheme();
-  expect(document.documentElement.dataset.theme).toBe("green");
+  expect(document.querySelector("meta").content).toBe("#FCF9F6");
 });
 
 test("every theme can be chosen, and the button goes round all of them", () => {
