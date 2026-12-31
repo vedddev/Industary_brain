@@ -1,0 +1,2 @@
+# Kept byte for byte: a sample is recognised by the fingerprint of its content.
+backend/samples/* -text

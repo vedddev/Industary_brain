@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CheckIcon, ExclamationCircleIcon, EyeIcon, EyeSlashIcon } from "@heroicons/react/24/outline";
-import "@fontsource/barlow/latin-400.css";
-import "@fontsource/barlow/latin-500.css";
-import "@fontsource/barlow/latin-600.css";
 import { getApiError, loginAccount, registerAccount } from "../api/authApi";
 import { useAuth } from "../AuthContext";
-import DocumentScene from "./DocumentScene";
+import { followLink } from "../utils/routes";
+import Logo from "./Logo";
+import LogoScene from "./LogoScene";
+import { ThemeButton } from "./ThemePicker";
 
 const emailPattern = /^\S+@\S+\.\S+$/;
 
@@ -20,46 +20,21 @@ const PASSWORD_RULES = [
 
 const COPY = {
   login: {
-    heading: "Sign in",
+    heading: "Welcome back",
     intro: "Open your documents and pick up where you left off.",
     action: "Sign in", busy: "Signing in…",
-    switchText: "New here?", switchAction: "Create an account", switchTo: "/register",
   },
   register: {
     heading: "Create your account",
     intro: "Then add your files and ask across all of them.",
     action: "Create account", busy: "Creating account…",
-    switchText: "Already have an account?", switchAction: "Sign in", switchTo: "/login",
   },
 };
 
-function Brand() {
-  return (
-    <div className="auth-brand">
-      <span className="auth-brand-mark" aria-hidden="true">IIB</span>
-      <span>Industrial Intelligence Brain</span>
-    </div>
-  );
-}
+const PAGES = [{ mode: "login", path: "/login", label: "Sign in" }, { mode: "register", path: "/register", label: "Create account" }];
 
 function FieldError({ id, children }) {
   return <p className="field-error" id={id}><ExclamationCircleIcon />{children}</p>;
-}
-
-/** Leans the card slightly towards the pointer. It lies flat while someone is typing in it. */
-function useCardTilt(cardRef) {
-  useEffect(() => {
-    if (!window.matchMedia?.("(hover: hover) and (prefers-reduced-motion: no-preference)").matches) return undefined;
-    const onMove = (event) => {
-      const card = cardRef.current;
-      if (!card) return;
-      const typing = card.contains(document.activeElement) && document.activeElement.matches("input");
-      card.style.setProperty("--tilt-x", typing ? "0deg" : `${(0.5 - event.clientY / window.innerHeight) * 7}deg`);
-      card.style.setProperty("--tilt-y", typing ? "0deg" : `${(event.clientX / window.innerWidth - 0.5) * 9 - 3}deg`);
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => window.removeEventListener("pointermove", onMove);
-  }, [cardRef]);
 }
 
 function AuthForm({ mode, onNavigate }) {
@@ -136,38 +111,37 @@ function AuthForm({ mode, onNavigate }) {
             <ul className="password-rules" id="password-rules">
               {PASSWORD_RULES.map((rule) => {
                 const met = rule.test(form.password);
-                return <li key={rule.label} data-met={met}>{met ? <CheckIcon aria-hidden="true" /> : <i aria-hidden="true" />}<span>{rule.label}</span>{met && <span className="sr-only">, done</span>}</li>;
+                return <li key={rule.label} data-met={met}>{met && <CheckIcon aria-hidden="true" />}<span>{rule.label}</span>{met && <span className="sr-only">, done</span>}</li>;
               })}
             </ul>
           )}
         </div>
 
-        <button className="auth-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? copy.busy : copy.action}</button>
+        <button className="button-primary button-large auth-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? copy.busy : copy.action}</button>
       </form>
-
-      <p className="auth-switch">{copy.switchText} <button type="button" onClick={() => onNavigate?.(copy.switchTo)}>{copy.switchAction}</button></p>
     </>
   );
 }
 
-export default function AuthPage({ mode = "login", onNavigate }) {
-  const cardRef = useRef(null);
-  const stageRef = useRef(null);
-  useCardTilt(cardRef);
-
+export default function AuthPage({ mode = "login", onNavigate, theme, onThemeChange }) {
   return (
-    <main className="auth-shell">
-      <DocumentScene stageRef={stageRef} />
-      <section className="auth-story">
-        <Brand />
-        <p className="auth-headline">Ask all your documents.<br />See where the answer came from.</p>
-        <div className="auth-stage" ref={stageRef} aria-hidden="true" />
-      </section>
-      <section className="auth-panel" aria-labelledby="auth-heading">
-        <div className="auth-card" ref={cardRef}>
+    <div className="auth-shell">
+      <div className="auth-side">
+        <header className="auth-bar">
+          <a href="/" onClick={followLink(onNavigate, "/")} aria-label="Industrial Intelligence Brain, home" className="brand"><Logo className="brand-mark" /><span className="brand-name">Industrial <br />Intelligence Brain</span></a>
+          <ThemeButton theme={theme} onChange={onThemeChange} />
+        </header>
+        <main className="auth-main">
+          <nav aria-label="Account" className="auth-switch">
+            {PAGES.map((page) => <a key={page.mode} href={page.path} onClick={followLink(onNavigate, page.path)} aria-current={page.mode === mode ? "page" : undefined}>{page.label}</a>)}
+          </nav>
           <AuthForm key={mode} mode={mode} onNavigate={onNavigate} />
-        </div>
-      </section>
-    </main>
+        </main>
+      </div>
+      <aside className="auth-show">
+        <LogoScene theme={theme} />
+        <p>Ask all your documents. <br />See where the answer came from.</p>
+      </aside>
+    </div>
   );
 }

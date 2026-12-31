@@ -56,23 +56,23 @@ export function useChat(workspaceId) {
   }, [activeChatId, chats, setActiveChatId]);
 
   const startNewChat = useCallback(() => {
-    const chat = makeChat();
-    setChats((prev) => [chat, ...prev]);
+    const chat = chats.find(({ messages }) => !messages.length) || makeChat(); // reuse an empty one
+    setChats((prev) => [chat, ...prev.filter(({ id }) => id !== chat.id)]);
     setActiveChatId(chat.id);
     return chat.id;
-  }, [setActiveChatId, setChats]);
+  }, [chats, setActiveChatId, setChats]);
 
   const updateMessages = useCallback((chatId, updater) => {
     setChats((prev) => prev.map((chat) => chat.id === chatId ? { ...chat, messages: updater(chat.messages) } : chat));
   }, [setChats]);
 
-  const sendMessage = useCallback(async (text, { replaceFrom } = {}) => {
+  const sendMessage = useCallback(async (text, { replaceFrom, fresh = false, scope } = {}) => {
     if (!text?.trim() || isLoading) return;
-    let chatId = activeChatId;
-    if (!chatId) chatId = startNewChat();
+    const continuing = !fresh && activeChat;
+    const chatId = continuing ? activeChat.id : startNewChat();
 
-    const earlier = (activeChat?.messages || []).slice(0, replaceFrom);
-    updateMessages(chatId, (messages) => [...messages.slice(0, replaceFrom), { id: createId(), role: "user", content: text.trim() }]);
+    const earlier = (continuing ? activeChat.messages : []).slice(0, replaceFrom);
+    updateMessages(chatId, (messages) => [...messages.slice(0, replaceFrom), { id: createId(), role: "user", content: text.trim(), scope }]);
     setChats((prev) => prev.map((chat) => chat.id === chatId && chat.title === "New Chat"
       ? { ...chat, title: text.trim().substring(0, 40) } : chat));
 
@@ -87,6 +87,7 @@ export function useChat(workspaceId) {
         provider,
         apiKey: readStored(apiKeyStorageKey(workspaceId, provider), "").trim(),
         history: toHistory(earlier),
+        tags: scope,
         signal: controller.signal,
       });
       if (!activeRef.current || requestRef.current !== controller) return;
@@ -95,21 +96,20 @@ export function useChat(workspaceId) {
     } catch (err) {
       if (err?.name === "CanceledError" || err?.name === "AbortError" || !activeRef.current) return;
       const errorMessage = getApiError(err, "Failed to contact the knowledge service.");
-      toast.error(errorMessage);
       updateMessages(chatId, (messages) => messages.map((message) => message.id === assistantId
-        ? { ...message, content: `Unable to answer this question: ${errorMessage}`, status: "error" } : message));
+        ? { ...message, content: errorMessage, status: "error" } : message));
     } finally {
       if (activeRef.current && requestRef.current === controller) {
         requestRef.current = null;
         setIsLoading(false);
       }
     }
-  }, [activeChat, activeChatId, isLoading, workspaceId, setChats, startNewChat, updateMessages]);
+  }, [activeChat, isLoading, workspaceId, setChats, startNewChat, updateMessages]);
 
   const regenerateLast = async () => {
     const messages = activeChat?.messages || [];
     const index = messages.findLastIndex((message) => message.role === "user");
-    if (index >= 0) await sendMessage(messages[index].content, { replaceFrom: index });
+    if (index >= 0) await sendMessage(messages[index].content, { replaceFrom: index, scope: messages[index].scope });
   };
   const reactToMessage = (messageId, reaction) => {
     if (activeChat) updateMessages(activeChat.id, (messages) => messages.map((message) => message.id === messageId ? { ...message, reaction } : message));
@@ -120,7 +120,7 @@ export function useChat(workspaceId) {
   };
   const clearActiveChat = () => {
     if (activeChat) {
-      updateMessages(activeChat.id, () => []);
+      setChats((prev) => prev.map((chat) => chat.id === activeChat.id ? { ...chat, title: "New Chat", messages: [] } : chat));
       toast.success("Chat cleared");
     }
   };

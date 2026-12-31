@@ -1,9 +1,6 @@
-import { useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowRightOnRectangleIcon,
   ArrowLeftOnRectangleIcon,
-  ChatBubbleLeftRightIcon,
   CalendarDaysIcon,
   EnvelopeIcon,
   SparklesIcon,
@@ -12,6 +9,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../AuthContext";
 import { initials } from "../utils/user";
+import Modal from "./Modal";
 
 const GUEST = {
   name: "Guest User",
@@ -40,11 +38,11 @@ const memberSince = (user) => {
 function StatRow({ icon: Icon, label, value }) {
   return (
     <div className="flex items-center justify-between px-4 py-3">
-      <span className="flex items-center gap-2.5 text-sm text-slate-500">
-        <Icon className="h-4 w-4 text-slate-400" />
+      <span className="flex items-center gap-2.5 text-sm text-[var(--color-muted)]">
+        <Icon className="h-4 w-4 text-[var(--color-muted)]" />
         {label}
       </span>
-      <span className="text-sm font-medium text-slate-900">{value}</span>
+      <span className="text-sm font-medium text-[var(--color-text)]">{value}</span>
     </div>
   );
 }
@@ -60,7 +58,6 @@ function StatRow({ icon: Icon, label, value }) {
  */
 export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
   const { user, isAuthenticated, loading, logout } = useAuth();
-  const closeRef = useRef(null);
 
   const profile = isAuthenticated
     ? {
@@ -69,20 +66,6 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
         plan: planLabel(user.plan),
       }
     : GUEST;
-
-  // Escape to close, lock page scroll while open, focus the close button.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open, onClose]);
 
   const handleSignOut = async () => {
     await logout();
@@ -95,63 +78,39 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
     onSignIn?.();
   };
 
+  if (!open) return null;
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
-            aria-hidden="true"
-          />
-
-          {/* Dialog */}
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="profile-title"
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ duration: 0.18, ease: "easeOut" }}
-            className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-          >
+    <Modal labelledBy="profile-title" onClose={onClose} className="max-w-sm">
             {/* Cover */}
-            <div className="h-20 bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-500" />
+            <div className="-mx-4 -mt-4 h-20 sm:-mx-6 sm:-mt-6 bg-[var(--color-header)]" />
 
             <button
-              ref={closeRef}
               type="button"
               onClick={onClose}
               aria-label="Close profile"
-              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              className="absolute right-2 top-2 flex h-12 w-12 items-center justify-center rounded-lg text-[var(--color-on-header)] hover:bg-black/15 focus-visible:!outline-[var(--color-on-header)]"
             >
               <XMarkIcon className="h-5 w-5" />
             </button>
 
-            <div className="px-6 pb-6">
+            <div>
               {/* Avatar + identity */}
               <div className="-mt-9 flex flex-col items-center text-center">
-                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-slate-800 text-xl font-semibold text-white ring-4 ring-white">
+                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[var(--color-nav-active)] text-xl font-semibold text-white ring-4 ring-[var(--color-surface)]">
                   {isAuthenticated ? initials(user) : <UserIcon className="h-8 w-8" />}
                 </div>
-                <h2 id="profile-title" className="mt-3 text-lg font-semibold tracking-tight text-slate-900">
+                <h2 id="profile-title" className="mt-3 text-lg font-semibold tracking-tight text-[var(--color-text)]">
                   {profile.name}
                 </h2>
-                <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-500">
-                  {isAuthenticated && <EnvelopeIcon className="h-4 w-4 text-slate-400" />}
+                <p className="mt-0.5 flex items-center gap-1.5 text-sm text-[var(--color-muted)]">
+                  {isAuthenticated && <EnvelopeIcon className="h-4 w-4 text-[var(--color-muted)]" />}
                   {profile.email}
                 </p>
                 <span
                   className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset ${
                     isAuthenticated
-                      ? "bg-emerald-50 text-emerald-700 ring-emerald-600/15"
-                      : "bg-slate-100 text-slate-600 ring-slate-300/60"
+                      ? "bg-[var(--color-green-soft)] text-[var(--color-primary)] ring-[var(--color-accent)]"
+                      : "bg-[var(--color-background)] text-[var(--color-muted)] ring-[var(--color-border)]"
                   }`}
                 >
                   <SparklesIcon className="h-3.5 w-3.5" />
@@ -161,12 +120,7 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
 
               {/* Account details (signed-in only) */}
               {isAuthenticated && (
-                <div className="mt-6 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
-                  <StatRow
-                    icon={ChatBubbleLeftRightIcon}
-                    label="Chats this month"
-                    value={user.chatsThisMonth ?? "—"}
-                  />
+                <div className="mt-6 divide-y divide-[var(--color-border)] overflow-hidden rounded-xl border border-[var(--color-border)]">
                   <StatRow icon={CalendarDaysIcon} label="Member since" value={memberSince(user)} />
                 </div>
               )}
@@ -176,7 +130,7 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
                 <button
                   type="button"
                   onClick={onClose}
-                  className="h-10 flex-1 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
+                  className="button-secondary flex-1"
                 >
                   Close
                 </button>
@@ -184,7 +138,7 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 text-sm font-medium text-white transition-colors hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 focus-visible:ring-offset-2"
+                    className="button-primary flex-1"
                   >
                     <ArrowRightOnRectangleIcon className="h-4 w-4" />
                     Sign out
@@ -194,7 +148,7 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
                     type="button"
                     onClick={handleSignIn}
                     disabled={loading}
-                    className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-700 text-sm font-medium text-white transition-colors hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 focus-visible:ring-offset-2"
+                    className="button-primary flex-1"
                   >
                     <ArrowLeftOnRectangleIcon className="h-4 w-4" />
                     Sign in
@@ -202,9 +156,6 @@ export default function UserProfile({ open, onClose, onSignIn, onSignOut }) {
                 )}
               </div>
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+    </Modal>
   );
 }

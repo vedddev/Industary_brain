@@ -1,0 +1,21 @@
+SAMPLE: PUMP HOUSE SAFETY REPORT
+Fictional document for trying out this app. Do not use it for real work.
+
+Plant: Sample Plant
+Area: Pump house, machines P-101 and P-102
+Inspection date: 12 November 2026
+
+SUMMARY
+The inspection found two problems that need action and one good practice. Nobody was injured.
+
+FINDING 1: COUPLING GUARD LOOSE ON P-101
+Two of the four bolts holding the coupling guard on P-101 were missing. A person could touch the turning coupling. The pump was stopped and the bolts were replaced on the same day.
+
+FINDING 2: WATER ON THE FLOOR NEAR P-102
+A leaking flange on P-102 left the walkway wet. The slip hazard was marked with a sign. The flange gasket must be replaced by 30 November 2026.
+
+GOOD PRACTICE
+The lockout board was complete and every lock had a name tag.
+
+NOISE
+The sound level beside P-101 was 88 dB(A). Hearing protection is required within 3 metres of the running pump.

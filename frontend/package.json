@@ -11,12 +11,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/schibsted-grotesk": "^6.0.1",
     "@heroicons/react": "^2.2.0",
     "@tailwindcss/vite": "^4.3.3",
     "axios": "^1.18.1",
     "framer-motion": "^12.42.2",
     "jspdf": "^4.2.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-hot-toast": "^2.6.0",

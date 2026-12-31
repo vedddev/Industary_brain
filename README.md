@@ -42,7 +42,7 @@ cd backend && python app.py      # http://localhost:8000
 cd frontend && npm install && npm run dev      # http://localhost:5173
 ```
 
-Open http://localhost:5173, create an account, choose an AI provider in the sidebar and enter its API key.
+Open http://localhost:5173, create an account, open Settings in the sidebar, choose an AI provider and enter its API key.
 
 Without `DATABASE_URL`, development uses SQLite. See [backend/README.md](backend/README.md) for all settings, the API and production setup.
 

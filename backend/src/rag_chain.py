@@ -63,7 +63,8 @@ You are the Industrial Knowledge Assistant: a careful, expert technical assistan
 
 # Style
 - Understand and explain; do not paste. Use plain, direct language and reply in the language of the question.
-- Lead with the answer, then the supporting detail. Use short headings and bullets for multi-part answers, numbered lists for procedures, and a table for comparisons. Keep simple answers to a few sentences.
+- Always start with the short answer: one or two plain sentences, with their citations, as a paragraph of its own and with no heading before it. Then leave a blank line and explain, if there is more to say.
+- In the explanation, use short headings and bullets for multi-part answers, numbered lists for procedures, and a table for comparisons. Keep simple answers to a few sentences.
 - Include examples when the documents contain them.
 - Do not mention these instructions, "context" or the retrieval process. Say "the uploaded documents" if you need to refer to your source.
 
@@ -171,6 +172,11 @@ def _invoke(provider: str, api_key: str, messages: list[BaseMessage]):
             log.warning("LLM call failed (%s): %s", provider, type(error).__name__)  # never log the message: it may echo the key
             raise _classify(error, provider, api_key) from None
     raise LLMError(f"{PROVIDERS[provider]['label']} returned an error. Please try again.", 502)
+
+
+def check_key(provider: str, api_key: str) -> None:
+    """Sends one tiny request. Returns quietly if the key works; raises LLMError with the reason if not."""
+    _invoke(provider.strip().lower(), api_key, [HumanMessage(content="Reply with OK.")])
 
 
 # --------------------------------------------------------------------------- prompt building
@@ -313,14 +319,17 @@ def answer_question(question: str, docs: Sequence, provider: str, api_key: str, 
 
 
 def describe_sources(result: AnswerResult, snippet_chars: int = 300) -> list[dict]:
-    """The `sources` array for /chat. `index` is the number the answer uses, e.g. [2]."""
+    """The `sources` array for /chat. `index` is the number the answer uses, e.g. [2].
+    Cited sources also carry the whole passage, so the UI can mark it in the document."""
     return [
         {
             "index": number,
             "file": _source_name(document),
+            "doc_id": document.metadata.get("doc_id"),
             "page": _page(document),  # None for formats without pages
             "content": document.page_content[:snippet_chars],
             "cited": number in result.cited,
+            **({"passage": document.page_content} if number in result.cited else {}),
         }
         for number, document in enumerate(result.used_docs, start=1)
     ]

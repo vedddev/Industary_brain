@@ -1,0 +1,6 @@
+Date,Machine,Fault,Cause,Action,Downtime hours,Note
+2026-01-14,P-101,Mechanical seal leaking,Seal ran dry after suction valve V-101 was left half closed,Replaced seal and fully opened V-101,6,Fictional sample record
+2026-03-02,P-101,High vibration at drive end,Coupling misaligned by 0.4 mm after motor change,Realigned coupling to within 0.05 mm,4,Fictional sample record
+2026-05-19,P-101,Drive end bearing failed,Bearing was not greased for 3400 hours,Replaced bearing and added a greasing reminder every 2000 hours,11,Fictional sample record
+2026-08-07,P-101,Low discharge pressure,Impeller worn by sand in the feed water,Replaced impeller and cleaned suction strainer,8,Fictional sample record
+2026-10-23,P-101,Mechanical seal leaking,Coupling misaligned again after foundation bolts came loose,Tightened foundation bolts to 120 Nm and replaced seal,7,Fictional sample record

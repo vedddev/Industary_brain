@@ -3,12 +3,17 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, true
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, true
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _utc(moment: datetime) -> datetime:
+    """SQLite drops the time zone, and a browser would then read the time as local."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
 class Base(DeclarativeBase):
@@ -74,6 +79,21 @@ class AuthSession(Base):
         return f"<AuthSession user_id={self.user_id} expires_at={self.expires_at}>"
 
 
+TAG_KINDS = ("plant", "machine", "type")
+
+
+class DocumentTag(Base):
+    """One label on a document, such as machine = P-101. A document can have several of each kind."""
+
+    __tablename__ = "document_tags"
+    __table_args__ = (UniqueConstraint("document_id", "kind", "value"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)  # one of TAG_KINDS
+    value: Mapped[str] = mapped_column(String(60), nullable=False)
+
+
 class Document(Base):
     """One uploaded file. The text itself lives in the vector store; this row records who uploaded
     what and when, so documents can be listed, owned and (later) deleted per user."""
@@ -89,7 +109,14 @@ class Document(Base):
     file_type: Mapped[str] = mapped_column(String(10), nullable=False)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL for formats without pages
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    # Loaded together with the document, so it can be read after the session closes.
+    tags: Mapped[list[DocumentTag]] = relationship(lazy="selectin", cascade="all, delete-orphan", passive_deletes=True, order_by=DocumentTag.id)
+
+    def tags_dict(self) -> dict[str, list[str]]:
+        return {kind: [tag.value for tag in self.tags if tag.kind == kind] for kind in TAG_KINDS}
 
     def public_dict(self) -> dict:
         return {
@@ -99,5 +126,7 @@ class Document(Base):
             "file_type": self.file_type,
             "size": self.size_bytes,
             "chunks": self.chunk_count,
-            "created_at": self.created_at.isoformat(),
+            "pages": self.page_count,
+            "tags": self.tags_dict(),
+            "created_at": _utc(self.created_at).isoformat(),
         }

@@ -25,3 +25,11 @@ test("submitting an empty form explains the problem and focuses the first field"
   expect(document.activeElement).toBe(email);
   expect(screen.getByText("Enter your password.")).toBeTruthy();
 });
+
+test("the switch marks the open page and leads to the other one", () => {
+  const navigate = vi.fn();
+  render(<AuthPage mode="login" theme="green" onNavigate={navigate} />);
+  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("aria-current")).toBe("page");
+  fireEvent.click(screen.getByRole("link", { name: "Create account" }));
+  expect(navigate).toHaveBeenCalledWith("/register");
+});
