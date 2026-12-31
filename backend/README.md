@@ -23,8 +23,10 @@ Set these in `backend/.env`; `.env.example` is a template.
 | `TRUST_PROXY` | Set to `true` behind a reverse proxy, otherwise all visitors share one login rate limit |
 | `MAX_UPLOAD_MB`, `MAX_FILES` | Upload limits (25 and 10) |
 | `GROQ_MODEL`, `GEMINI_MODEL`, `OPENAI_MODEL`, `ANTHROPIC_MODEL` | Override the default answer models |
+| `FRONTEND_DIR` | Folder of the built website. When set, this server gives out the website and puts the API under `/api` |
+| `UPLOAD_DIR`, `VECTORSTORE_DIR` | Where files and the search index are kept |
 
-`uploads/` and `vectorstore/` must be on persistent storage in production.
+The upload folder, the search index and a SQLite database must be on persistent storage in production.
 
 ## API
 

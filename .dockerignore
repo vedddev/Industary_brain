@@ -1,0 +1,11 @@
+# Nothing private or local goes into the container: only what is listed here with "!".
+*
+!frontend
+!backend/app.py
+!backend/requirements.txt
+!backend/src
+!backend/samples
+frontend/node_modules
+frontend/dist
+**/.env*
+**/__pycache__

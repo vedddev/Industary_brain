@@ -21,6 +21,7 @@ from src.database import check_database, configure_database, dispose_database, p
 from src.ingest import IngestError, fingerprint, load_and_split, max_files, max_upload_bytes, preview_text, save_upload
 from src.retriever import KnowledgeBaseEmptyError, create_vectorstore, delete_document_vectors, get_retriever
 from src.samples import SAMPLES, SAMPLES_DIR
+from src.site import Site
 from src.rag_chain import LLMError, answer_question, check_key, describe_sources, search_query, supported_providers
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -146,8 +147,8 @@ def create_app(test_config: dict | None = None) -> FastAPI:
     register_auth_error_handlers(app)
     app.include_router(auth_router)
 
-    upload_dir = BASE_DIR / "uploads"
-    upload_dir.mkdir(exist_ok=True)
+    upload_dir = Path(os.environ.get("UPLOAD_DIR", BASE_DIR / "uploads"))
+    upload_dir.mkdir(parents=True, exist_ok=True)
     app.state.upload_dir = upload_dir
     app.config["UPLOAD_DIR"] = upload_dir
 
@@ -373,6 +374,8 @@ def create_app(test_config: dict | None = None) -> FastAPI:
 
 
 app = create_app()
+if os.environ.get("FRONTEND_DIR"):  # online, one server gives out the website as well
+    app = Site(app, os.environ["FRONTEND_DIR"])
 
 if __name__ == "__main__":
     import uvicorn

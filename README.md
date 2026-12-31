@@ -46,6 +46,25 @@ Open http://localhost:5173, create an account, open Settings in the sidebar, cho
 
 Without `DATABASE_URL`, development uses SQLite. See [backend/README.md](backend/README.md) for all settings, the API and production setup.
 
+## Put it online
+
+The `Dockerfile` builds one container with the website and the API. It keeps accounts, files and the search index in `/data`, so that folder must be a permanent disk. Run a single instance.
+
+On [Railway](https://railway.com):
+
+1. New project, deploy from this GitHub repository. `railway.json` holds the build settings.
+2. Add a volume to the service with the mount path `/data`.
+3. In Settings, Networking, generate a domain.
+4. In Variables, add:
+
+   | Variable | Value |
+   | --- | --- |
+   | `GOOGLE_API_KEY` | Your Google AI key |
+   | `SESSION_TOKEN_SECRET` | A long random text: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+   | `FRONTEND_ORIGIN` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` |
+
+Anyone who can open the site can create an account, and searching uses your Google key.
+
 ## Tests
 
 ```bash
